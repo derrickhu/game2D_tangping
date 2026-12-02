@@ -32,6 +32,10 @@ namespace QuarantineTp.Gameplay
             public Transform root;
             public Transform spritePivot;
             public SpriteRenderer doorSr;
+            public Transform shieldDomeRoot;
+            public SpriteRenderer shieldDomeSr;
+            public SpriteRenderer shieldRingSr;
+            public bool shielded;
             public Transform hpBarRoot;
             public Transform hpTrail;
             public Transform hpFill;
@@ -59,10 +63,12 @@ namespace QuarantineTp.Gameplay
             public Transform root;
             public Transform turretHead;
             public SpriteRenderer sr;
+            public SpriteRenderer bmAuraSr;
             public TextMesh lvlText;
             public SpriteRenderer upgradeArrow;
             public string lastType;
             public int lastLevel;
+            public int lastAltarCd;
             public float aimAngleDeg;
             public float recoilTimer;
             public float popTimer;
@@ -89,6 +95,8 @@ namespace QuarantineTp.Gameplay
             public InspectIndicator inspect;
             public bool searched;
             public int searchPct;
+            public float popTimer;
+            public Color baseTint;
         }
 
         private class GroundDropVisual
@@ -173,6 +181,14 @@ namespace QuarantineTp.Gameplay
         private TextMesh _headBrakeLabel;
         private float _currentTrainSpeed = 12f;
 
+        // Visible Corridor Decoy Lantern Entity (act_decoy_lamp)
+        private Transform _decoyRoot;
+        private Transform _decoyBodyPivot;
+        private SpriteRenderer _decoyBodySr;
+        private SpriteRenderer _decoyGlowSr;
+        private SpriteRenderer _decoyRingSr;
+        private TextMesh _decoyLabel;
+
         private Transform _tyrantRoot;
         private SpriteRenderer _tyrantSr;
         private TextMesh _tyrantLabel;
@@ -206,6 +222,7 @@ namespace QuarantineTp.Gameplay
         private Vector3 _dragCamStart;
         private float _shakeTimer;
         private float _moveSendTimer;
+        public string CameraFollowPlayerId { get; private set; } = "";
         public Vector2 JoystickDir { get; set; }
 
         void Awake()
@@ -244,22 +261,54 @@ namespace QuarantineTp.Gameplay
             }
         }
 
-        public void FocusCameraOnMyRoomOrSelf()
+        public void ClearCameraFollow()
+        {
+            CameraFollowPlayerId = "";
+        }
+
+        public void FocusCameraOnPlayer(string playerId)
         {
             var mp = MultiplayerManager.Instance;
-            var me = mp?.GetSelfPlayer();
-            if (me == null || _cam == null) return;
+            if (mp == null || _cam == null || string.IsNullOrEmpty(playerId)) return;
 
-            if (me.isConductorPlayer && _tyrantRoot != null)
+            if (playerId == mp.SelfPlayerId)
             {
-                _cam.transform.position = new Vector3(_tyrantRoot.position.x, _tyrantRoot.position.y, -10f);
-                _cam.orthographicSize = 7.0f;
+                FocusCameraOnMyRoomOrSelf();
                 return;
             }
 
-            if (me.inBed && me.roomId >= 0 && mp.MapData?.rooms != null && me.roomId < mp.MapData.rooms.Length)
+            var st = mp.LatestState;
+            if (st?.players == null) return;
+            PlayerStateDto target = null;
+            for (int i = 0; i < st.players.Length; i++)
             {
-                var r = mp.MapData.rooms[me.roomId];
+                if (st.players[i].id == playerId) { target = st.players[i]; break; }
+            }
+            if (target == null) return;
+
+            CameraFollowPlayerId = playerId;
+            if (TryGetPlayerFocusCamera(target, mp.MapData, out Vector3 focusPos, out float focusSize))
+            {
+                _cam.transform.position = focusPos;
+                _cam.orthographicSize = focusSize;
+            }
+        }
+
+        private bool TryGetPlayerFocusCamera(PlayerStateDto p, MapInitMsg map, out Vector3 focusPos, out float focusSize)
+        {
+            focusPos = new Vector3(p.x, p.y, -10f);
+            focusSize = 6.8f;
+
+            if (p.isConductorPlayer && _tyrantRoot != null)
+            {
+                focusPos = new Vector3(_tyrantRoot.position.x, _tyrantRoot.position.y, -10f);
+                focusSize = 7.0f;
+                return true;
+            }
+
+            if (p.inBed && p.roomId >= 0 && map?.rooms != null && p.roomId < map.rooms.Length)
+            {
+                var r = map.rooms[p.roomId];
                 float cx = r.insideCol + 0.5f;
                 float cy = r.insideRow + 0.5f;
                 if (r.interiorTiles != null && r.interiorTiles.Length > 0)
@@ -276,19 +325,39 @@ namespace QuarantineTp.Gameplay
                     cx = (minC + maxC + 1f) * 0.5f;
                     cy = (minR + maxR + 1f) * 0.5f - 0.5f;
                 }
-                _cam.transform.position = new Vector3(cx, cy, -10f);
-                _cam.orthographicSize = r.isDualSuite ? 7.4f : 6.5f;
+                focusPos = new Vector3(cx, cy, -10f);
+                focusSize = r.isDualSuite ? 7.4f : 6.6f;
+                return true;
             }
-            else
+
+            if (_survivors.TryGetValue(p.id, out SurvivorVisual vis) && vis.root != null)
             {
-                _cam.transform.position = new Vector3(me.x, me.y, -10f);
-                _cam.orthographicSize = 6.5f;
+                focusPos = new Vector3(vis.root.position.x, vis.root.position.y, -10f);
+                focusSize = 6.8f;
+                return true;
+            }
+
+            return true;
+        }
+
+        public void FocusCameraOnMyRoomOrSelf()
+        {
+            CameraFollowPlayerId = "";
+            var mp = MultiplayerManager.Instance;
+            var me = mp?.GetSelfPlayer();
+            if (me == null || _cam == null) return;
+
+            if (TryGetPlayerFocusCamera(me, mp.MapData, out Vector3 pos, out float sz))
+            {
+                _cam.transform.position = pos;
+                _cam.orthographicSize = sz;
             }
         }
 
         public void ToggleFullMapOverview()
         {
             if (_cam == null || MultiplayerManager.Instance?.MapData == null) return;
+            CameraFollowPlayerId = "";
             if (_cam.orthographicSize < 14f)
             {
                 // Fits entire 28x38 3-carriage train edge-to-edge inside 1080x1920 below TopHudBar!
@@ -634,6 +703,26 @@ namespace QuarantineTp.Gameplay
                 var hpPair = CreateWorldHpBar(doorRoot.transform, new Vector3(0f, 0.68f, 0f), 0.88f, new Color(0.24f, 0.92f, 0.48f));
                 hpPair.barRoot.gameObject.SetActive(false);
 
+                // Visible Crimson-Gold Shield Dome Barrier when room.shieldSec > 0 (act_cinnabar / Obey Rule / Paper Altar)
+                GameObject shRoot = new GameObject("ShieldDome");
+                shRoot.transform.SetParent(doorRoot.transform, false);
+                shRoot.transform.localPosition = new Vector3(0f, 0.04f, 0f);
+                GameObject shGlowGo = new GameObject("Glow");
+                shGlowGo.transform.SetParent(shRoot.transform, false);
+                shGlowGo.transform.localScale = Vector3.one * 1.55f;
+                var shGlowSr = shGlowGo.AddComponent<SpriteRenderer>();
+                shGlowSr.sprite = ResourceBank.GetRadialGlowSprite();
+                shGlowSr.color = new Color(1f, 0.72f, 0.22f, 0.52f);
+                shGlowSr.sortingOrder = 840;
+                GameObject shRingGo = new GameObject("Ring");
+                shRingGo.transform.SetParent(shRoot.transform, false);
+                shRingGo.transform.localScale = Vector3.one * 1.24f;
+                var shRingSr = shRingGo.AddComponent<SpriteRenderer>();
+                shRingSr.sprite = ResourceBank.GetHollowRingSprite();
+                shRingSr.color = new Color(1f, 0.36f, 0.24f, 0.92f);
+                shRingSr.sortingOrder = 842;
+                shRoot.SetActive(false);
+
                 var upArrow = CreateUpgradeBadge(doorRoot.transform, new Vector3(0.32f, 0.42f, 0f));
 
                 _doors[rd.roomId] = new DoorVisual
@@ -641,6 +730,10 @@ namespace QuarantineTp.Gameplay
                     root = doorRoot.transform,
                     spritePivot = doorSpGo.transform,
                     doorSr = dSr,
+                    shieldDomeRoot = shRoot.transform,
+                    shieldDomeSr = shGlowSr,
+                    shieldRingSr = shRingSr,
+                    shielded = false,
                     hpBarRoot = hpPair.barRoot,
                     hpTrail = hpPair.trail,
                     hpFill = hpPair.fill,
@@ -965,7 +1058,7 @@ namespace QuarantineTp.Gameplay
                     lv.root.position = new Vector3(lc.x, lc.y, 0f);
                     lv.searched = lc.searched;
                     lv.searchPct = lc.searchPct;
-                    lv.sr.color = lc.searched ? new Color(0.68f, 0.68f, 0.74f, 1f) : Color.white;
+                    lv.sr.color = lc.searched ? new Color(0.62f, 0.62f, 0.68f, 0.82f) : lv.baseTint;
                 }
             }
             List<string> staleLoots = new List<string>();
@@ -1032,7 +1125,7 @@ namespace QuarantineTp.Gameplay
                     string roleBadge = GameCatalogClient.GetRole(p.roleId).badge;
                     if (p.isGhost)
                     {
-                        sv.nameText.text = $"✦灵鹤·{p.name}";
+                        sv.nameText.text = $"★灵鹤·{p.name}";
                         sv.nameText.color = new Color(0.5f, 0.95f, 1f);
                     }
                     else
@@ -1096,6 +1189,12 @@ namespace QuarantineTp.Gameplay
                                 dv.hpFill.localPosition = new Vector3((pct - 1f) * 0.5f, 0f, 0f);
                             }
 
+                            dv.shielded = rm.shieldSec > 0;
+                            if (dv.shieldDomeRoot != null)
+                            {
+                                dv.shieldDomeRoot.gameObject.SetActive(dv.shielded);
+                            }
+
                             bool canUpgDoor = false;
                             if (isMyRoom && rm.doorLevel < GameCatalogClient.DoorLevels.Length)
                             {
@@ -1147,7 +1246,8 @@ namespace QuarantineTp.Gameplay
                                 _structures[sKey] = stv;
                             }
 
-                            if (stv.lastType != st.typeId || stv.lastLevel != st.level)
+                            bool isBmWonder = st.typeId != null && st.typeId.StartsWith("bm_");
+                            if (stv.lastType != st.typeId || stv.lastLevel != st.level || stv.lastAltarCd != st.altarCd)
                             {
                                 if (stv.lastLevel > 0 && st.level > stv.lastLevel)
                                 {
@@ -1155,12 +1255,19 @@ namespace QuarantineTp.Gameplay
                                 }
                                 stv.lastType = st.typeId;
                                 stv.lastLevel = st.level;
+                                stv.lastAltarCd = st.altarCd;
                                 stv.sr.sprite = ResourceBank.GetSprite(GameCatalogClient.GetStructureSpriteKey(st.typeId, st.level));
-                                stv.lvlText.text = $"Lv.{st.level}";
+                                stv.lvlText.text = (st.typeId == "bm_paper_altar" && st.altarCd > 0)
+                                    ? $"Lv.{st.level}({st.altarCd}s)"
+                                    : (isBmWonder ? $"★Lv.{st.level}" : $"Lv.{st.level}");
+                                stv.lvlText.color = isBmWonder
+                                    ? new Color(1f, 0.88f, 0.36f, 0.98f)
+                                    : new Color(0.88f, 0.92f, 0.95f, 0.90f);
+                                if (stv.bmAuraSr != null) stv.bmAuraSr.gameObject.SetActive(isBmWonder);
                             }
                             stv.sr.color = st.stunned ? new Color(0.5f, 0.5f, 0.6f, 0.8f) : Color.white;
 
-                            if (st.typeId == "sentry_gun" || st.typeId == "steam_valve" || st.typeId == "eye_drone")
+                            if (st.typeId == "sentry_gun" || st.typeId == "steam_valve" || st.typeId == "eye_drone" || st.typeId == "bm_flare_cannon")
                             {
                                 _turretByCoord[$"{st.col}_{st.row}"] = stv;
                             }
@@ -1228,6 +1335,69 @@ namespace QuarantineTp.Gameplay
                     _tyrantHpFill.localPosition = new Vector3((pct - 1f) * 0.5f, 0f, 0f);
                 }
             }
+
+            // 6. Sync Visible Corridor Decoy Lantern Entity (act_decoy_lamp)
+            SyncDecoyBeaconVisual(state);
+        }
+
+        private void SyncDecoyBeaconVisual(StateSyncMsg state)
+        {
+            bool show = state != null && state.decoySec > 0 && state.decoyX > 0.1f && state.decoyY > 0.1f;
+            if (!show)
+            {
+                if (_decoyRoot != null) _decoyRoot.gameObject.SetActive(false);
+                return;
+            }
+            if (_decoyRoot == null)
+            {
+                GameObject root = new GameObject("DecoyLanternWorld");
+                root.transform.SetParent(_dynamicRoot, false);
+
+                GameObject poolGo = new GameObject("CyanPool");
+                poolGo.transform.SetParent(root.transform, false);
+                poolGo.transform.localPosition = new Vector3(0f, -0.22f, 0f);
+                poolGo.transform.localScale = new Vector3(1.85f, 0.92f, 1f);
+                _decoyGlowSr = poolGo.AddComponent<SpriteRenderer>();
+                _decoyGlowSr.sprite = ResourceBank.GetRadialGlowSprite();
+                _decoyGlowSr.color = new Color(0.18f, 0.96f, 0.88f, 0.62f);
+                _decoyGlowSr.sortingOrder = 10;
+
+                GameObject ringGo = new GameObject("LureRing");
+                ringGo.transform.SetParent(root.transform, false);
+                ringGo.transform.localPosition = new Vector3(0f, -0.22f, 0f);
+                ringGo.transform.localScale = new Vector3(1.65f, 0.88f, 1f);
+                _decoyRingSr = ringGo.AddComponent<SpriteRenderer>();
+                _decoyRingSr.sprite = ResourceBank.GetHollowRingSprite();
+                _decoyRingSr.color = new Color(0.28f, 1f, 0.92f, 0.90f);
+                _decoyRingSr.sortingOrder = 11;
+
+                GameObject bodyGo = new GameObject("LanternBody");
+                bodyGo.transform.SetParent(root.transform, false);
+                bodyGo.transform.localScale = Vector3.one * 1.12f;
+                _decoyBodySr = bodyGo.AddComponent<SpriteRenderer>();
+                _decoyBodySr.sprite = ResourceBank.GetSprite("fx_decoy_lamp_world");
+                _decoyBodySr.sortingOrder = 830;
+                _decoyBodyPivot = bodyGo.transform;
+
+                GameObject lblGo = new GameObject("DecoyLabel");
+                lblGo.transform.SetParent(root.transform, false);
+                lblGo.transform.localPosition = new Vector3(0f, 0.78f, 0f);
+                _decoyLabel = lblGo.AddComponent<TextMesh>();
+                _decoyLabel.font = ResourceBank.GetFont();
+                _decoyLabel.GetComponent<MeshRenderer>().sharedMaterial = _decoyLabel.font.material;
+                _decoyLabel.GetComponent<MeshRenderer>().sortingOrder = 935;
+                _decoyLabel.fontSize = 26;
+                _decoyLabel.characterSize = 0.082f;
+                _decoyLabel.fontStyle = FontStyle.Bold;
+                _decoyLabel.anchor = TextAnchor.MiddleCenter;
+                _decoyLabel.color = new Color(0.45f, 1f, 0.94f, 1f);
+
+                _decoyRoot = root.transform;
+            }
+            _decoyRoot.gameObject.SetActive(true);
+            _decoyRoot.position = new Vector3(state.decoyX, state.decoyY, 0f);
+            _decoyBodySr.sortingOrder = GetDepthOrder(state.decoyY) + 12;
+            _decoyLabel.text = $"★幽蓝诱饵灯 {state.decoySec}s";
         }
 
         private LootVisual CreateLootVisual(LootCrateDto lc)
@@ -1239,9 +1409,31 @@ namespace QuarantineTp.Gameplay
 
             CreateGroundShadow(go.transform, new Vector3(0f, -0.36f, 0f), new Vector2(0.98f, 0.38f), 7);
 
+            bool isPassBox = lc.kind == "pass_box";
+            bool isTicketChest = lc.kind == "ticket_chest";
+            Color tint = Color.white;
+
             SpriteRenderer sr = go.AddComponent<SpriteRenderer>();
-            sr.sprite = ResourceBank.GetSprite("prop_vending");
+            sr.sprite = ResourceBank.GetSprite(isPassBox ? "prop_pass_box" : "prop_vending");
+            sr.color = tint;
             sr.sortingOrder = GetDepthOrder(lc.y);
+
+            // Crisp micro-label so each randomized crate type is recognizable at a glance
+            GameObject lblGo = new GameObject("CrateLabel");
+            lblGo.transform.SetParent(go.transform, false);
+            lblGo.transform.localPosition = new Vector3(0f, -0.52f, 0f);
+            TextMesh tm = lblGo.AddComponent<TextMesh>();
+            tm.font = ResourceBank.GetFont();
+            tm.GetComponent<MeshRenderer>().sharedMaterial = tm.font.material;
+            tm.GetComponent<MeshRenderer>().sortingOrder = sr.sortingOrder + 4;
+            tm.text = isPassBox ? "秘藏票匣" : (isTicketChest ? "遗失行李箱" : "补给箱");
+            tm.fontSize = 22;
+            tm.characterSize = 0.068f;
+            tm.fontStyle = FontStyle.Bold;
+            tm.anchor = TextAnchor.MiddleCenter;
+            tm.color = isPassBox
+                ? new Color(1f, 0.86f, 0.36f, 0.95f)
+                : (isTicketChest ? new Color(0.92f, 0.92f, 0.86f, 0.90f) : new Color(0.58f, 0.95f, 0.82f, 0.92f));
 
             var inspect = CreateInspectIndicator(go.transform, new Vector3(0f, 0.58f, 0f));
 
@@ -1252,6 +1444,8 @@ namespace QuarantineTp.Gameplay
                 inspect = inspect,
                 searched = lc.searched,
                 searchPct = lc.searchPct,
+                popTimer = 0.28f,
+                baseTint = tint,
             };
         }
 
@@ -1446,6 +1640,127 @@ namespace QuarantineTp.Gameplay
                     }
                     break;
                 }
+                case "flare_shot":
+                {
+                    string[] parts = (fx.extra ?? "").Split(',');
+                    if (parts.Length >= 2 &&
+                        float.TryParse(parts[0], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float tx) &&
+                        float.TryParse(parts[1], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float ty))
+                    {
+                        int lvl = parts.Length >= 3 && int.TryParse(parts[2], out int pl) ? pl : 1;
+                        bool isCrit = parts.Length >= 4 && parts[3] == "1";
+                        Vector3 fromPos = new Vector3(fx.x, fx.y, 0f);
+                        Vector3 toPos = new Vector3(tx, ty, 0f);
+                        Vector3 aimDir = (toPos - fromPos).sqrMagnitude > 0.001f ? (toPos - fromPos).normalized : Vector3.up;
+
+                        int tc = Mathf.FloorToInt(fx.x);
+                        int tr = Mathf.FloorToInt(fx.y);
+                        if (_turretByCoord.TryGetValue($"{tc}_{tr}", out StructureVisual stv))
+                        {
+                            stv.recoilTimer = 0.18f;
+                        }
+                        _tyrantHitFlashTimer = 0.11f;
+                        SpawnMuzzleFlashFx(fromPos + aimDir * 0.40f, aimDir, 6);
+                        SpawnBulletTracer(fromPos + aimDir * 0.30f, toPos, 6);
+                        SpawnExpandingRingFx(toPos, isCrit ? new Color(1f, 0.36f, 0.14f, 0.95f) : new Color(0.24f, 0.96f, 1f, 0.90f), 0.28f, isCrit ? 1.55f : 0.95f, 0.28f);
+                        SpawnImpactSlashFx(toPos);
+                        if (isCrit)
+                        {
+                            SpawnFloatingText(new Vector3(tx, ty + 0.65f, 0f), $"★斩杀暴击 -{fx.val}!", new Color(1f, 0.42f, 0.16f), 0.95f);
+                        }
+                        else
+                        {
+                            SpawnDamagePopup(new Vector3(tx + UnityEngine.Random.Range(-0.16f, 0.16f), ty + 0.52f, 0f), $"-{fx.val}");
+                        }
+                        if (_cam != null && Vector2.Distance(_cam.transform.position, new Vector2(fx.x, fx.y)) < 12f)
+                        {
+                            AudioController.Instance?.PlaySfx("sfx_gunfire", 0.46f, 0.08f);
+                        }
+                    }
+                    break;
+                }
+                case "brake_wave":
+                {
+                    Vector3 p = new Vector3(fx.x, fx.y, 0f);
+                    SpawnExpandingRingFx(p, new Color(1f, 0.22f, 0.18f, 0.98f), 0.45f, 3.8f, 0.48f);
+                    SpawnExpandingRingFx(p, new Color(1f, 0.72f, 0.22f, 0.92f), 0.25f, 2.6f, 0.36f);
+                    SpawnFloatingText(p + new Vector3(0f, 0.85f, 0f), "★紧急制动震退! 定身3.5s", new Color(1f, 0.46f, 0.26f), 1.35f);
+                    AudioController.Instance?.PlaySfx("sfx_tyrant_roar", 0.8f, 0.2f);
+                    _shakeTimer = 0.28f;
+                    break;
+                }
+                case "cinnabar_shield":
+                {
+                    Vector3 p = new Vector3(fx.x, fx.y, 0f);
+                    SpawnExpandingRingFx(p, new Color(1f, 0.32f, 0.20f, 0.96f), 0.35f, 2.2f, 0.45f);
+                    SpawnExpandingRingFx(p, new Color(1f, 0.84f, 0.28f, 0.92f), 0.20f, 1.55f, 0.38f);
+                    SpawnFloatingText(p + new Vector3(0f, 0.75f, 0f), "+45%门血 · 朱砂护盾5s!", new Color(1f, 0.82f, 0.34f), 1.35f);
+                    AudioController.Instance?.PlaySfx("sfx_upgrade", 0.75f, 0.12f);
+                    break;
+                }
+                case "decoy_drop":
+                {
+                    Vector3 p = new Vector3(fx.x, fx.y, 0f);
+                    SpawnExpandingRingFx(p, new Color(0.24f, 1f, 0.92f, 0.96f), 0.35f, 3.0f, 0.55f);
+                    SpawnExpandingRingFx(p, new Color(0.55f, 1f, 0.98f, 0.90f), 0.20f, 1.8f, 0.40f);
+                    SpawnFloatingText(p + new Vector3(0f, 0.95f, 0f), "★幽蓝诱饵灯 诱敌9s!", new Color(0.38f, 1f, 0.92f), 1.4f);
+                    AudioController.Instance?.PlaySfx("sfx_upgrade", 0.75f, 0.12f);
+                    break;
+                }
+                case "lockpick_buff":
+                {
+                    Vector3 p = new Vector3(fx.x, fx.y, 0f);
+                    SpawnExpandingRingFx(p, new Color(0.32f, 0.98f, 0.58f, 0.95f), 0.25f, 1.85f, 0.42f);
+                    SpawnFloatingText(p + new Vector3(0f, 0.65f, 0f), "+35币 · 撬锁搜刮×2!", new Color(0.45f, 1f, 0.66f), 1.3f);
+                    AudioController.Instance?.PlaySfx("sfx_upgrade", 0.7f, 0.12f);
+                    break;
+                }
+                case "gate_shock":
+                {
+                    Vector3 p = new Vector3(fx.x, fx.y, 0f);
+                    SpawnExpandingRingFx(p, new Color(0.28f, 0.86f, 1f, 0.96f), 0.4f, 3.2f, 0.45f);
+                    SpawnFloatingText(p + new Vector3(0f, 0.75f, 0f), "★风挡落闸 封路10s!", new Color(0.42f, 0.92f, 1f), 1.35f);
+                    AudioController.Instance?.PlaySfx("sfx_door_slam", 0.8f, 0.15f);
+                    _shakeTimer = 0.20f;
+                    break;
+                }
+                case "altar_revive":
+                {
+                    Vector3 p = new Vector3(fx.x, fx.y, 0f);
+                    SpawnExpandingRingFx(p, new Color(1f, 0.22f, 0.24f, 0.98f), 0.35f, 2.8f, 0.52f);
+                    SpawnExpandingRingFx(p, new Color(1f, 0.86f, 0.32f, 0.95f), 0.20f, 1.8f, 0.40f);
+                    SpawnFloatingText(p + new Vector3(0f, 0.78f, 0f), $"★千纸替身免死! +{fx.val}%门血", new Color(1f, 0.74f, 0.32f), 1.6f);
+                    AudioController.Instance?.PlaySfx("sfx_tyrant_roar", 0.8f, 0.2f);
+                    _shakeTimer = 0.25f;
+                    break;
+                }
+                case "rivet_spark":
+                {
+                    Vector3 p = new Vector3(fx.x, fx.y, 0f);
+                    SpawnExpandingRingFx(p, new Color(0.32f, 0.96f, 0.64f, 0.90f), 0.22f, 1.25f, 0.32f);
+                    if (fx.val >= 10)
+                    {
+                        SpawnFloatingText(p + new Vector3(0f, 0.52f, 0f), $"铆钉减伤 -{fx.val}%", new Color(0.42f, 1f, 0.72f), 0.9f);
+                    }
+                    break;
+                }
+                case "shop_buff_pop":
+                {
+                    Vector3 p = new Vector3(fx.x, fx.y, 0f);
+                    bool isGoldTicket = fx.extra == "pas_double_ticket";
+                    Color col = isGoldTicket ? new Color(1f, 0.88f, 0.28f) : new Color(0.45f, 0.98f, 0.68f);
+                    string msg = isGoldTicket ? $"+{fx.val}币 [双倍餐车票]" : $"移速+{fx.val}% [旧怀表]";
+                    SpawnExpandingRingFx(p, col, 0.28f, 1.6f, 0.48f);
+                    SpawnFloatingText(p + new Vector3(0f, isGoldTicket ? 0.72f : 1.05f, 0f), msg, col, 1.8f);
+                    break;
+                }
+                case "bm_build":
+                {
+                    Vector3 p = new Vector3(fx.x, fx.y, 0f);
+                    SpawnExpandingRingFx(p, new Color(1f, 0.82f, 0.26f, 0.96f), 0.25f, 1.65f, 0.44f);
+                    SpawnFloatingText(p + new Vector3(0f, 0.65f, 0f), fx.val > 1 ? $"★黑市奇观 Lv.{fx.val}!" : "★黑市限定建成!", new Color(1f, 0.90f, 0.36f), 1.35f);
+                    break;
+                }
             }
         }
 
@@ -1515,10 +1830,17 @@ namespace QuarantineTp.Gameplay
 
             float bounceY = Mathf.Sin(Time.time * 5.5f) * 0.06f;
 
-            // Grounded loot crates + 3-state Magnifying Glass & Radial Progress Ring!
+            // Grounded loot crates + pop-in spawn bounce + 3-state Magnifying Glass & Radial Progress Ring!
             foreach (var lv in _loots.Values)
             {
-                lv.sr.transform.localScale = Vector3.one;
+                float sc = 0.98f;
+                if (lv.popTimer > 0f)
+                {
+                    lv.popTimer = Mathf.Max(0f, lv.popTimer - dt);
+                    float u = 1f - (lv.popTimer / 0.28f);
+                    sc = 0.98f * (u < 0.7f ? Mathf.Lerp(0.15f, 1.18f, u / 0.7f) : Mathf.Lerp(1.18f, 1.0f, (u - 0.7f) / 0.3f));
+                }
+                lv.root.localScale = Vector3.one * sc;
                 UpdateInspectIndicator(lv.inspect, lv.searched, lv.searchPct, new Vector3(0f, 0.58f, 0f));
             }
 
@@ -1689,6 +2011,42 @@ namespace QuarantineTp.Gameplay
                     dv.doorSr.color = Color.white;
                     dv.spritePivot.localPosition = baseLocal;
                 }
+
+                if (dv.shielded && dv.shieldDomeRoot != null)
+                {
+                    if (dv.shieldRingSr != null)
+                    {
+                        dv.shieldRingSr.transform.Rotate(0f, 0f, -125f * dt);
+                        float rs = 1.22f + Mathf.Sin(Time.time * 7f) * 0.08f;
+                        dv.shieldRingSr.transform.localScale = Vector3.one * rs;
+                    }
+                    if (dv.shieldDomeSr != null)
+                    {
+                        float ga = 0.42f + Mathf.Sin(Time.time * 6f) * 0.14f;
+                        dv.shieldDomeSr.color = new Color(1f, 0.72f, 0.22f, ga);
+                    }
+                }
+            }
+
+            // Animate Visible Corridor Decoy Lantern Entity
+            if (_decoyRoot != null && _decoyRoot.gameObject.activeSelf)
+            {
+                if (_decoyBodyPivot != null)
+                {
+                    float bob = Mathf.Sin(Time.time * 5.2f) * 0.11f;
+                    _decoyBodyPivot.localPosition = new Vector3(0f, 0.10f + bob, 0f);
+                }
+                if (_decoyRingSr != null)
+                {
+                    float rs = 1.55f + Mathf.Sin(Time.time * 6.5f) * 0.22f;
+                    _decoyRingSr.transform.localScale = new Vector3(rs, rs * 0.54f, 1f);
+                    _decoyRingSr.color = new Color(0.28f, 1f, 0.92f, 0.65f + Mathf.Sin(Time.time * 6.5f) * 0.25f);
+                }
+                if (_decoyGlowSr != null)
+                {
+                    float gs = 1.75f + Mathf.Sin(Time.time * 4.5f) * 0.18f;
+                    _decoyGlowSr.transform.localScale = new Vector3(gs, gs * 0.52f, 1f);
+                }
             }
 
             foreach (var bv in _beds.Values)
@@ -1716,7 +2074,7 @@ namespace QuarantineTp.Gameplay
             foreach (var stv in _structures.Values)
             {
                 stv.sr.sortingOrder = GetDepthOrder(stv.root.position.y);
-                stv.lvlText.GetComponent<MeshRenderer>().sortingOrder = stv.sr.sortingOrder + 3;
+                stv.lvlText.GetComponent<MeshRenderer>().sortingOrder = Mathf.Max(835, stv.sr.sortingOrder + 6);
 
                 if (stv.upgradeArrow.gameObject.activeSelf)
                     stv.upgradeArrow.transform.localPosition = new Vector3(0.32f, 0.34f + bounceY, 0f);
@@ -1728,7 +2086,14 @@ namespace QuarantineTp.Gameplay
                     popScale = 1f + Mathf.Sin(Mathf.Clamp01(stv.popTimer / 0.24f) * Mathf.PI) * 0.26f;
                 }
 
-                if (stv.lastType == "sentry_gun" || stv.lastType == "steam_valve" || stv.lastType == "eye_drone")
+                if (stv.bmAuraSr != null && stv.bmAuraSr.gameObject.activeSelf)
+                {
+                    float ap = 0.96f + Mathf.Sin(Time.time * 4.2f + stv.col) * 0.08f;
+                    stv.bmAuraSr.transform.localScale = new Vector3(1.06f * ap, 0.56f * ap, 1f);
+                    stv.bmAuraSr.color = new Color(1f, 0.80f, 0.24f, 0.52f + Mathf.Sin(Time.time * 4.2f + stv.col) * 0.18f);
+                }
+
+                if (stv.lastType == "sentry_gun" || stv.lastType == "steam_valve" || stv.lastType == "eye_drone" || stv.lastType == "bm_flare_cannon")
                 {
                     // NEVER spin 360° like a flat paper wheel! Stand upright in 2.5D & flip left/right toward monster!
                     bool faceLeft = state.tyrant != null && state.tyrant.state != "DEAD" && state.tyrant.x < (stv.col + 0.5f);
@@ -1794,10 +2159,65 @@ namespace QuarantineTp.Gameplay
         {
             if (_cam == null || MultiplayerManager.Instance?.MapData == null) return;
 
-            bool followMobileEntity = me != null && _cam.orthographicSize < 14f &&
+            // If local player actively moves via joystick/keyboard, snap back to following self!
+            bool userActivelyMoving = JoystickDir.sqrMagnitude > 0.04f ||
+                                      Mathf.Abs(Input.GetAxisRaw("Horizontal")) > 0.1f ||
+                                      Mathf.Abs(Input.GetAxisRaw("Vertical")) > 0.1f;
+            if (userActivelyMoving && !string.IsNullOrEmpty(CameraFollowPlayerId))
+            {
+                CameraFollowPlayerId = "";
+            }
+
+            // Spectating a teammate chosen via top HUD avatar!
+            PlayerStateDto followTarget = null;
+            if (!string.IsNullOrEmpty(CameraFollowPlayerId) && state?.players != null)
+            {
+                for (int i = 0; i < state.players.Length; i++)
+                {
+                    if (state.players[i].id == CameraFollowPlayerId) { followTarget = state.players[i]; break; }
+                }
+                if (followTarget == null) CameraFollowPlayerId = "";
+            }
+
+            bool followMobileEntity = followTarget == null && me != null && _cam.orthographicSize < 14f &&
                                       ((me.alive && !me.inBed && !me.isConductorPlayer) || me.isGhost || me.isConductorPlayer);
 
-            if (followMobileEntity)
+            if (followTarget != null)
+            {
+                // Allow mouse wheel zoom or dragging to break free from teammate spectate
+                float scroll = Input.GetAxis("Mouse ScrollWheel");
+                if (Mathf.Abs(scroll) > 0.001f)
+                {
+                    _cam.orthographicSize = Mathf.Clamp(_cam.orthographicSize - scroll * 4f, 4.8f, 25.0f);
+                }
+
+                bool pointerOverUi = EventSystem.current != null && EventSystem.current.IsPointerOverGameObject();
+                if (Input.GetMouseButtonDown(0) && !pointerOverUi)
+                {
+                    _isDragging = true;
+                    _dragMouseStart = Input.mousePosition;
+                    _dragCamStart = _cam.transform.position;
+                }
+                else if (Input.GetMouseButton(0) && _isDragging)
+                {
+                    if (Vector3.Distance(Input.mousePosition, _dragMouseStart) > 16f)
+                    {
+                        CameraFollowPlayerId = "";
+                    }
+                }
+                else if (Input.GetMouseButtonUp(0))
+                {
+                    _isDragging = false;
+                }
+
+                if (!string.IsNullOrEmpty(CameraFollowPlayerId) &&
+                    TryGetPlayerFocusCamera(followTarget, MultiplayerManager.Instance.MapData, out Vector3 fPos, out float fSize))
+                {
+                    _cam.transform.position = Vector3.Lerp(_cam.transform.position, fPos, Mathf.Clamp01(dt * 8f));
+                    _cam.orthographicSize = Mathf.Lerp(_cam.orthographicSize, fSize, Mathf.Clamp01(dt * 7f));
+                }
+            }
+            else if (followMobileEntity)
             {
                 Vector3 targetPos = new Vector3(me.x, me.y, -10f);
                 if (me.isConductorPlayer && _tyrantRoot != null)
@@ -1995,6 +2415,17 @@ namespace QuarantineTp.Gameplay
 
             CreateGroundShadow(root.transform, new Vector3(0f, -0.34f, 0f), new Vector2(0.86f, 0.34f), 7);
 
+            // Golden Floor Aura Ring for Daily Black Market Buildable Wonders (bm_*)
+            GameObject auraGo = new GameObject("BmGoldAura");
+            auraGo.transform.SetParent(root.transform, false);
+            auraGo.transform.localPosition = new Vector3(0f, -0.24f, 0f);
+            auraGo.transform.localScale = new Vector3(1.06f, 0.56f, 1f);
+            var auraSr = auraGo.AddComponent<SpriteRenderer>();
+            auraSr.sprite = ResourceBank.GetHollowRingSprite();
+            auraSr.color = new Color(1f, 0.80f, 0.24f, 0.65f);
+            auraSr.sortingOrder = 6;
+            auraGo.SetActive(false);
+
             GameObject spGo = new GameObject("TurretHead");
             spGo.transform.SetParent(root.transform, false);
             spGo.transform.localScale = Vector3.one * 1.02f;
@@ -2003,7 +2434,7 @@ namespace QuarantineTp.Gameplay
 
             GameObject lvlGo = new GameObject("LvlTag");
             lvlGo.transform.SetParent(root.transform, false);
-            lvlGo.transform.localPosition = new Vector3(0f, -0.44f, 0f);
+            lvlGo.transform.localPosition = new Vector3(0f, -0.34f, 0f);
             TextMesh tm = lvlGo.AddComponent<TextMesh>();
             tm.font = ResourceBank.GetFont();
             tm.GetComponent<MeshRenderer>().sharedMaterial = tm.font.material;
@@ -2021,10 +2452,12 @@ namespace QuarantineTp.Gameplay
                 root = root.transform,
                 turretHead = spGo.transform,
                 sr = sr,
+                bmAuraSr = auraSr,
                 lvlText = tm,
                 upgradeArrow = upArrow,
                 lastType = "",
                 lastLevel = 0,
+                lastAltarCd = -1,
                 aimAngleDeg = 0f,
                 recoilTimer = 0f,
                 popTimer = 0.22f,
@@ -2098,6 +2531,30 @@ namespace QuarantineTp.Gameplay
             sr.color = level >= 6 ? new Color(0.45f, 0.95f, 1f, 0.95f) : new Color(1f, 0.88f, 0.55f, 0.95f);
             sr.sortingOrder = 868;
             Destroy(go, 0.08f);
+        }
+
+        private void SpawnExpandingRingFx(Vector3 pos, Color color, float startScale, float endScale, float duration)
+        {
+            GameObject go = new GameObject("ShockRing");
+            go.transform.SetParent(_fxRoot, false);
+            go.transform.position = pos;
+            go.transform.localScale = Vector3.one * startScale;
+            SpriteRenderer sr = go.AddComponent<SpriteRenderer>();
+            sr.sprite = ResourceBank.GetHollowRingSprite();
+            sr.color = color;
+            sr.sortingOrder = 876;
+
+            _puffs.Add(new PuffFx
+            {
+                tr = go.transform,
+                sr = sr,
+                start = pos,
+                end = pos,
+                startScale = startScale,
+                endScale = endScale,
+                elapsed = 0f,
+                duration = duration,
+            });
         }
 
         private void SpawnBulletTracer(Vector3 from, Vector3 to, int level)
@@ -2230,6 +2687,7 @@ namespace QuarantineTp.Gameplay
 
         public void ClearWorld()
         {
+            CameraFollowPlayerId = "";
             if (_mapRoot != null)
                 foreach (Transform child in _mapRoot) Destroy(child.gameObject);
             if (_dynamicRoot != null)
@@ -2256,6 +2714,12 @@ namespace QuarantineTp.Gameplay
             _tracers.Clear();
             _puffs.Clear();
             _floaters.Clear();
+            _decoyRoot = null;
+            _decoyBodyPivot = null;
+            _decoyBodySr = null;
+            _decoyGlowSr = null;
+            _decoyRingSr = null;
+            _decoyLabel = null;
             if (_tileSelectionHighlight != null) _tileSelectionHighlight.gameObject.SetActive(false);
         }
     }

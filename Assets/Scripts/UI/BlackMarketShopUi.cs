@@ -242,9 +242,14 @@ namespace QuarantineTp.UI
                 AddOutline(rTag, it.rarityColor, 1.4f);
                 CreateText(rTag.transform, it.rarity, Vector2.zero, new Vector2(78f, 28f), 19, it.rarityColor, TextAnchor.MiddleCenter, true);
 
-                // Name + Active/Passive Kind + Desc
-                string kindStr = it.active ? "[主动·局内施放]" : "[被动·全局生效]";
-                CreateText(card.transform, $"{it.name}  {kindStr}", new Vector2(-42f, 48f), new Vector2(455f, 44f), 27, new Color(0.98f, 0.94f, 0.84f), TextAnchor.MiddleLeft, true);
+                // Name + Active/Buildable/Passive Kind + Desc
+                string kindStr = it.active
+                    ? "[主动·局内施放]"
+                    : (!string.IsNullOrEmpty(it.buildsTypeId) ? "[限定可造·升Lv.3]" : "[随身神装·局内显效]");
+                Color titleCol = !string.IsNullOrEmpty(it.buildsTypeId)
+                    ? new Color(1f, 0.88f, 0.42f)
+                    : new Color(0.98f, 0.94f, 0.84f);
+                CreateText(card.transform, $"{it.name}  {kindStr}", new Vector2(-42f, 48f), new Vector2(465f, 44f), 25, titleCol, TextAnchor.MiddleLeft, true);
                 var descTxt = CreateText(card.transform, it.desc, new Vector2(-42f, -20f), new Vector2(455f, 94f), 21, new Color(0.76f, 0.84f, 0.88f), TextAnchor.UpperLeft);
                 descTxt.lineSpacing = 1.15f;
 
@@ -511,6 +516,11 @@ namespace QuarantineTp.UI
                         var onBadge = CreatePanel(itemBg.transform, "OnTag", new Vector2(-30f, 34f), new Vector2(34f, 24f), new Color(0.16f, 0.62f, 0.34f));
                         CreateText(onBadge.transform, "上", Vector2.zero, new Vector2(34f, 24f), 17, Color.white, TextAnchor.MiddleCenter, true);
                     }
+                    if (!string.IsNullOrEmpty(it.buildsTypeId))
+                    {
+                        var buildBadge = CreatePanel(itemBg.transform, "BuildTag", new Vector2(-30f, -34f), new Vector2(34f, 24f), new Color(0.76f, 0.48f, 0.10f, 0.96f));
+                        CreateText(buildBadge.transform, "造", Vector2.zero, new Vector2(34f, 24f), 16, new Color(1f, 0.96f, 0.78f), TextAnchor.MiddleCenter, true);
+                    }
 
                     // Click icon to inspect & toggle equip
                     var tapBtn = itemBg.AddComponent<Button>();
@@ -592,8 +602,11 @@ namespace QuarantineTp.UI
             ic.GetComponent<Image>().preserveAspect = true;
 
             CreateText(card.transform, it.name, new Vector2(85f, 205f), new Vector2(400f, 52f), 38, Color.white, TextAnchor.MiddleLeft, true);
-            string kind = (it.active ? "主动道具（局内施放）" : "被动道具（开局生效）") + $"  ·  {it.rarity}";
-            CreateText(card.transform, kind, new Vector2(85f, 148f), new Vector2(400f, 38f), 22, it.rarityColor, TextAnchor.MiddleLeft, true);
+            string kindBase = it.active
+                ? "主动道具（局内左侧快捷键施放）"
+                : (!string.IsNullOrEmpty(it.buildsTypeId) ? "今日限定建筑（包厢内建造并升至Lv.3）" : "随身神装（局内常驻显效）");
+            string kind = kindBase + $"  ·  {it.rarity}";
+            CreateText(card.transform, kind, new Vector2(85f, 148f), new Vector2(430f, 38f), 20, it.rarityColor, TextAnchor.MiddleLeft, true);
 
             var descBox = CreatePanel(card.transform, "DescBox", new Vector2(0f, 8f), new Vector2(660f, 155f), new Color(0.07f, 0.09f, 0.12f));
             AddOutline(descBox, new Color(0.32f, 0.40f, 0.46f), 1.5f);

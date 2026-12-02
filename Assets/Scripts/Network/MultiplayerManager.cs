@@ -16,10 +16,10 @@ namespace QuarantineTp.Network
         private static MultiplayerManager _instance;
         public static MultiplayerManager Instance => _instance != null ? _instance : (_instance = FindObjectOfType<MultiplayerManager>());
 
-        public const string DefaultLanHost = "192.168.100.100";
+        public const string DefaultLanHost = "192.168.3.103";
         public const int DefaultPort = 2567;
 
-        [SerializeField] public string serverUrl = "ws://192.168.100.100:2567";
+        [SerializeField] public string serverUrl = "ws://192.168.3.103:2567";
 
         public bool IsConnected { get; private set; }
         public string SelfPlayerId { get; private set; } = "";
@@ -58,7 +58,7 @@ namespace QuarantineTp.Network
             DontDestroyOnLoad(gameObject);
 
             string savedHost = PlayerPrefs.GetString("qtp_ws_host", DefaultLanHost);
-            if (savedHost == "192.168.3.132" || savedHost == "192.168.3.103") savedHost = DefaultLanHost;
+            if (savedHost == "192.168.100.100" || savedHost == "192.168.3.132") savedHost = DefaultLanHost;
             SetServerHost(savedHost);
         }
 
@@ -101,6 +101,12 @@ namespace QuarantineTp.Network
 
         public void EnsureConnectedAndSend(Action onConnectedSend)
         {
+#if !(UNITY_WEBGL || WEIXINMINIGAME || PLATFORM_WEIXINMINIGAME || UNITY_WEIXINMINIGAME) || UNITY_EDITOR
+            if (IsConnected && (_ws == null || _ws.State != WebSocketState.Open))
+            {
+                IsConnected = false;
+            }
+#endif
             if (IsConnected)
             {
                 onConnectedSend?.Invoke();
@@ -149,6 +155,7 @@ namespace QuarantineTp.Network
                 }
                 catch (Exception ex)
                 {
+                    _incomingQueue.Enqueue("{\"type\":\"__close__\"}");
                     _incomingQueue.Enqueue("{\"type\":\"join_error\",\"text\":\"无法连接联机服(" + EscapeJson(targetUrl) + "): " + EscapeJson(ex.Message) + "\"}");
                 }
             });
@@ -159,6 +166,7 @@ namespace QuarantineTp.Network
         {
             IsConnected = false;
             while (_outgoingQueue.TryDequeue(out _)) { }
+            while (_incomingQueue.TryDequeue(out _)) { }
 #if (UNITY_WEBGL || WEIXINMINIGAME || PLATFORM_WEIXINMINIGAME || UNITY_WEIXINMINIGAME) && !UNITY_EDITOR
             WS_Close();
 #else
@@ -177,7 +185,11 @@ namespace QuarantineTp.Network
         // WebGL / WeixinMiniGame JS bridge callbacks
         public void OnWebGLOpen(string _) { _incomingQueue.Enqueue("{\"type\":\"__open__\"}"); }
         public void OnWebGLMessage(string data) { _incomingQueue.Enqueue(data); }
-        public void OnWebGLError(string err) { _incomingQueue.Enqueue("{\"type\":\"join_error\",\"text\":\"联机连接失败(" + EscapeJson(serverUrl) + "): " + EscapeJson(err) + "\"}"); }
+        public void OnWebGLError(string err)
+        {
+            _incomingQueue.Enqueue("{\"type\":\"__close__\"}");
+            _incomingQueue.Enqueue("{\"type\":\"join_error\",\"text\":\"联机连接失败(" + EscapeJson(serverUrl) + "): " + EscapeJson(err) + "\"}");
+        }
         public void OnWebGLClose(string _) { _incomingQueue.Enqueue("{\"type\":\"__close__\"}"); }
 
         public void SendRawJson(string json)

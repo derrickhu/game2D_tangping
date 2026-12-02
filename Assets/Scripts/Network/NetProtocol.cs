@@ -112,6 +112,9 @@ namespace QuarantineTp.Network
         public bool questClaimable;
         public ActiveItemChargeDto[] activeItems;
         public string[] passiveItems;
+        public int damageDealt;
+        public int cratesOpened;
+        public string deathReason;
     }
 
     [Serializable]
@@ -133,6 +136,7 @@ namespace QuarantineTp.Network
         public int level;
         public string ownerId;
         public bool stunned;
+        public int altarCd;
     }
 
     [Serializable]
@@ -145,6 +149,7 @@ namespace QuarantineTp.Network
         public int doorHp;
         public int doorMaxHp;
         public bool repairing;
+        public int shieldSec;
         public BedStateDto[] beds;
         public StructureStateDto[] structures;
     }
@@ -203,13 +208,20 @@ namespace QuarantineTp.Network
         public string inviteCode;
         public int countdownSec;
         public int elapsedSec;
+        public int remainSec;
         public string winner;
+        public string endKind;
+        public string endTitle;
+        public string endReason;
         public TyrantStateDto tyrant;
         public PlayerStateDto[] players;
         public RoomStateDto[] rooms;
         public LootCrateDto[] lootCrates;
         public GroundDropDto[] groundDrops;
         public BulkheadStateDto[] bulkheads;
+        public float decoyX;
+        public float decoyY;
+        public int decoySec;
     }
 
     [Serializable]

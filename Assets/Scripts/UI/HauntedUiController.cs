@@ -53,7 +53,14 @@ namespace QuarantineTp.UI
         private Text _powerTxt;
         private Text _passBadgeTxt;
         private Image[] _hudAvatarImgs = new Image[6];
+        private Image[] _hudAvatarBgs = new Image[6];
+        private Outline[] _hudAvatarOutlines = new Outline[6];
+        private GameObject[] _hudAvatarTagBgs = new GameObject[6];
+        private Text[] _hudAvatarTagTxts = new Text[6];
+        private string[] _hudSlotPlayerIds = new string[6];
         private GameObject[] _hudDeadClaws = new GameObject[6];
+        private GameObject _spectateBannerGo;
+        private Text _spectateBannerTxt;
         private Text _hudTyrantLvlTxt;
         private Text _questBarTxt;
         private Button _questClaimBtn;
@@ -61,6 +68,7 @@ namespace QuarantineTp.UI
         private Image _trainCycleBarBg;
         private Text _trainCycleBarTxt;
         private Text _roamCountdownBigTxt;
+        private Text _roamCountdownSubTxt;
         private GameObject _centerBannerGo;
         private Text _centerBannerTxt;
         private float _bannerTimer;
@@ -72,6 +80,7 @@ namespace QuarantineTp.UI
         private Button _ctxBedBtn;
         private Button _ctxInteractBtn;
         private Text _ctxInteractBtnTxt;
+        private Button _ghostEarlyExitBtn;
 
         private Button _repairSkillBtn;
         private Text _repairSkillTxt;
@@ -94,9 +103,22 @@ namespace QuarantineTp.UI
         private GameObject _buildModal;
         private string _activeBuildTab = "basic";
         private readonly Dictionary<string, Image> _tabBgMap = new Dictionary<string, Image>();
+        private GameObject _bmTabBadgeDot;
+        private bool _hasAutoOpenedBmTabThisMatch;
         private Transform _buildListRoot;
         private int _selectedCol = -1;
         private int _selectedRow = -1;
+
+        // Persistent In-Game Carried Loadout & Chips Badge Dock (below Top-Left Minimap)
+        private GameObject _buffDockGo;
+        private Transform _buffIconsRoot;
+        private string _lastBuffDockKey = "";
+        private GameObject _buffTooltipGo;
+        private Image _buffTooltipIcon;
+        private Text _buffTooltipTitle;
+        private Text _buffTooltipTag;
+        private Text _buffTooltipDesc;
+        private float _buffTooltipTimer;
 
         private GameObject _upgradeModal;
         private Image _upgIconImg;
@@ -121,6 +143,7 @@ namespace QuarantineTp.UI
         // Result Screen
         private Text _resultTitleTxt;
         private Text _resultSubTxt;
+        private Text _resultStatsTxt;
         private Text _resultRewardTxt;
         private bool _settledThisMatch;
 
@@ -208,13 +231,27 @@ namespace QuarantineTp.UI
             {
                 CloseModals();
                 if (_chipModal != null) _chipModal.SetActive(false);
+                if (_ghostIntroModal != null) _ghostIntroModal.SetActive(false);
+                if (_buffTooltipGo != null) _buffTooltipGo.SetActive(false);
+                if (mode != "READY" && _guideModal != null) _guideModal.SetActive(false);
                 _lastRenderedChipKey = "";
+                _lastBuffDockKey = "";
+                _hasAutoOpenedBmTabThisMatch = false;
                 _myHomeRoomId = -1;
                 _sonarCycleTimer = 99f;
+            }
+            if (mode == "READY")
+            {
+                if (PlayerPrefs.GetInt("qtp_seen_guide_v1", 0) == 0 && !_shownFirstMatchGuide)
+                {
+                    _shownFirstMatchGuide = true;
+                    OpenHowToPlayModal();
+                }
             }
             if (mode == "GAME")
             {
                 _settledThisMatch = false;
+                _shownGhostModalThisMatch = false;
                 if (_shopModal != null && _shopModal.activeSelf) _shopModal.SetActive(false);
             }
             if (mode == "LOBBY")
@@ -302,6 +339,11 @@ namespace QuarantineTp.UI
                 _selectedRow = row;
                 QuarantineWorldController.Instance?.SetSelectedTileHighlight(col, row, true);
                 _upgradeModal.SetActive(false);
+                if (!_hasAutoOpenedBmTabThisMatch && HasAnyBuildableBlackMarketItem(me))
+                {
+                    _activeBuildTab = "blackmarket";
+                    _hasAutoOpenedBmTabThisMatch = true;
+                }
                 _buildModal.SetActive(true);
                 RefreshBuildModalItems();
             }
@@ -311,9 +353,31 @@ namespace QuarantineTp.UI
             }
         }
 
+        private bool HasAnyBuildableBlackMarketItem(PlayerStateDto me)
+        {
+            if (me?.passiveItems == null) return false;
+            foreach (var spec in GameCatalogClient.Buildings)
+            {
+                if (spec.category == "blackmarket" && !string.IsNullOrEmpty(spec.requiresPassiveItem) &&
+                    System.Array.IndexOf(me.passiveItems, spec.requiresPassiveItem) >= 0)
+                {
+                    return true;
+                }
+            }
+            return false;
+        }
+
         void Update()
         {
             TickShopToast();
+            if (_buffTooltipTimer > 0f)
+            {
+                _buffTooltipTimer -= Time.deltaTime;
+                if (_buffTooltipTimer <= 0f && _buffTooltipGo != null)
+                {
+                    _buffTooltipGo.SetActive(false);
+                }
+            }
             if (_bannerTimer > 0f)
             {
                 _bannerTimer -= Time.deltaTime;
@@ -354,16 +418,43 @@ namespace QuarantineTp.UI
                     bool survivorsWon = state.winner == "SURVIVORS";
                     bool iWon = iAmBoss ? !survivorsWon : survivorsWon;
 
-                    _resultTitleTxt.text = survivorsWon ? "专列破局到站 · 乘客生还！" : "全车沦陷 · 检票抹杀";
-                    _resultTitleTxt.color = iWon ? new Color(1f, 0.85f, 0.25f) : new Color(0.95f, 0.18f, 0.2f);
-                    _resultSubTxt.text = survivorsWon
-                        ? "你们识破乘车守则并成功抵达了黎明终点站！"
-                        : "包厢防线被无面乘务长撕碎，无人下车...";
+                    string titleStr = !string.IsNullOrEmpty(state.endTitle)
+                        ? state.endTitle
+                        : (survivorsWon ? "专列破局到站 · 乘客生还！" : "全车沦陷 · 检票抹杀");
+                    string reasonStr = !string.IsNullOrEmpty(state.endReason)
+                        ? state.endReason
+                        : (survivorsWon ? "你们成功破局并活到了黎明终点站！" : "全车包厢防线被无面乘务长攻破，无人幸存...");
+                    if (me != null && me.isGhost && survivorsWon && !iAmBoss)
+                    {
+                        reasonStr += "\n（你虽中途化为灵能纸鹤，但队友赢了，你也一同获得胜利结算！）";
+                    }
+
+                    _resultTitleTxt.text = titleStr;
+                    _resultTitleTxt.color = iWon ? new Color(1f, 0.86f, 0.28f) : new Color(0.96f, 0.24f, 0.26f);
+                    _resultSubTxt.text = reasonStr;
+
+                    if (_resultStatsTxt != null)
+                    {
+                        int aliveCnt = 0;
+                        int totalPass = 0;
+                        if (state.players != null)
+                        {
+                            foreach (var p in state.players)
+                            {
+                                if (p.isConductorPlayer) continue;
+                                totalPass++;
+                                if (p.alive) aliveCnt++;
+                            }
+                        }
+                        int myDmg = me != null ? me.damageDealt : 0;
+                        int myCrates = me != null ? me.cratesOpened : 0;
+                        _resultStatsTxt.text = $"本局战报：用时 {FormatMinSec(state.elapsedSec)}  |  对怪伤害 {myDmg}  |  搜刮 {myCrates}次  |  生还 {aliveCnt}/{Mathf.Max(1, totalPass)}人";
+                    }
 
                     if (!_settledThisMatch)
                     {
                         _settledThisMatch = true;
-                        bool brakeWin = survivorsWon && state.brakePct >= 100;
+                        bool brakeWin = survivorsWon && (state.endKind == "BRAKE_ESCAPE" || state.brakePct >= 100);
                         MetaSave.RecordMatchSettlement(iWon, state.elapsedSec, brakeWin, out int earned, out bool firstWin, out bool promoted);
                         if (_resultRewardTxt != null)
                         {
@@ -960,8 +1051,8 @@ namespace QuarantineTp.UI
             // Top Translucent Dark-Ink Strip (Lunhui Temple atmospheric style!)
             var topStrip = CreatePanel(_inGameHudScreen.transform, "TopHudBar", new Vector2(0f, 800f), new Vector2(1080f, 310f), new Color(0.04f, 0.06f, 0.07f, 0.74f));
 
-            // Row 1: Exit, Gold, Power, Fake Conductor Pass Talisman Pill, Camera Buttons
-            CreateStyledButton(topStrip.transform, "◀", new Vector2(-488f, 116f), new Vector2(68f, 56f), new Color(0.14f, 0.12f, 0.12f, 0.90f), new Color(0.92f, 0.84f, 0.70f), 28, () =>
+            // Row 1: Exit, Gold, Power, Fake Conductor Pass Pill, Quick Guide, Camera Buttons
+            CreateStyledButton(topStrip.transform, "◀", new Vector2(-492f, 116f), new Vector2(62f, 54f), new Color(0.14f, 0.12f, 0.12f, 0.90f), new Color(0.92f, 0.84f, 0.70f), 26, () =>
             {
                 MultiplayerManager.Instance.LeaveRoom();
                 QuarantineWorldController.Instance?.ClearWorld();
@@ -970,50 +1061,78 @@ namespace QuarantineTp.UI
 
             var coinImg = new GameObject("CoinIcon", typeof(RectTransform), typeof(Image));
             coinImg.transform.SetParent(topStrip.transform, false);
-            coinImg.GetComponent<RectTransform>().anchoredPosition = new Vector2(-416f, 116f);
-            coinImg.GetComponent<RectTransform>().sizeDelta = new Vector2(40f, 40f);
+            coinImg.GetComponent<RectTransform>().anchoredPosition = new Vector2(-428f, 116f);
+            coinImg.GetComponent<RectTransform>().sizeDelta = new Vector2(38f, 38f);
             coinImg.GetComponent<Image>().sprite = ResourceBank.GetCoinSprite();
-            _goldTxt = CreateText(topStrip.transform, "0", new Vector2(-315f, 116f), new Vector2(145f, 52f), 30, new Color(0.96f, 0.84f, 0.42f), TextAnchor.MiddleLeft, true);
+            _goldTxt = CreateText(topStrip.transform, "0", new Vector2(-340f, 116f), new Vector2(128f, 50f), 29, new Color(0.96f, 0.84f, 0.42f), TextAnchor.MiddleLeft, true);
 
             var boltImg = new GameObject("BoltIcon", typeof(RectTransform), typeof(Image));
             boltImg.transform.SetParent(topStrip.transform, false);
-            boltImg.GetComponent<RectTransform>().anchoredPosition = new Vector2(-215f, 116f);
-            boltImg.GetComponent<RectTransform>().sizeDelta = new Vector2(40f, 40f);
+            boltImg.GetComponent<RectTransform>().anchoredPosition = new Vector2(-246f, 116f);
+            boltImg.GetComponent<RectTransform>().sizeDelta = new Vector2(38f, 38f);
             boltImg.GetComponent<Image>().sprite = ResourceBank.GetBoltSprite();
-            _powerTxt = CreateText(topStrip.transform, "0", new Vector2(-118f, 116f), new Vector2(135f, 52f), 30, new Color(0.52f, 0.90f, 0.96f), TextAnchor.MiddleLeft, true);
+            _powerTxt = CreateText(topStrip.transform, "0", new Vector2(-162f, 116f), new Vector2(118f, 50f), 29, new Color(0.52f, 0.90f, 0.96f), TextAnchor.MiddleLeft, true);
 
-            var passPill = CreatePanel(topStrip.transform, "PassPill", new Vector2(58f, 116f), new Vector2(174f, 48f), new Color(0.16f, 0.14f, 0.10f, 0.90f));
+            var passPill = CreatePanel(topStrip.transform, "PassPill", new Vector2(-10f, 116f), new Vector2(160f, 48f), new Color(0.16f, 0.14f, 0.10f, 0.90f));
             AddOutline(passPill, new Color(0.72f, 0.58f, 0.32f, 0.85f), 1.5f);
-            _passBadgeTxt = CreateText(passPill.transform, "免检金章: 0", Vector2.zero, new Vector2(166f, 44f), 21, new Color(0.96f, 0.86f, 0.56f), TextAnchor.MiddleCenter, true);
+            _passBadgeTxt = CreateText(passPill.transform, "免检金章: 0", Vector2.zero, new Vector2(154f, 44f), 20, new Color(0.96f, 0.86f, 0.56f), TextAnchor.MiddleCenter, true);
 
-            CreateStyledButton(topStrip.transform, "回包厢", new Vector2(262f, 116f), new Vector2(144f, 52f), new Color(0.13f, 0.18f, 0.21f, 0.90f), new Color(0.90f, 0.88f, 0.82f), 22, () =>
+            var guideBtn = CreateStyledButton(topStrip.transform, "玩法", new Vector2(134f, 116f), new Vector2(104f, 50f), new Color(0.28f, 0.21f, 0.10f, 0.94f), new Color(1f, 0.90f, 0.50f), 22, () =>
+            {
+                OpenHowToPlayModal();
+            });
+            AddOutline(guideBtn.gameObject, new Color(0.90f, 0.72f, 0.32f, 0.9f), 1.6f);
+
+            CreateStyledButton(topStrip.transform, "回包厢", new Vector2(272f, 116f), new Vector2(140f, 50f), new Color(0.13f, 0.18f, 0.21f, 0.90f), new Color(0.90f, 0.88f, 0.82f), 22, () =>
             {
                 QuarantineWorldController.Instance?.FocusCameraOnMyRoomOrSelf();
             });
 
-            CreateStyledButton(topStrip.transform, "看全车", new Vector2(428f, 116f), new Vector2(144f, 52f), new Color(0.15f, 0.22f, 0.26f, 0.90f), new Color(0.76f, 0.92f, 0.94f), 22, () =>
+            CreateStyledButton(topStrip.transform, "看全车", new Vector2(428f, 116f), new Vector2(140f, 50f), new Color(0.15f, 0.22f, 0.26f, 0.90f), new Color(0.76f, 0.92f, 0.94f), 22, () =>
             {
                 QuarantineWorldController.Instance?.ToggleFullMapOverview();
             });
 
-            // Row 2: 6 Passenger Portraits + Conductor Boss Portrait
+            // Row 2: 6 Clickable Passenger Portraits (tap to switch camera view!) + Conductor Boss Portrait
             for (int i = 0; i < 6; i++)
             {
-                var frame = CreatePanel(topStrip.transform, $"HudSurv_{i}", new Vector2(-435f + i * 112f, 36f), new Vector2(82f, 76f), new Color(0.10f, 0.14f, 0.16f, 0.88f));
-                AddOutline(frame, new Color(0.28f, 0.36f, 0.40f, 0.85f), 1.8f);
+                int slotIdx = i;
+                var frame = CreatePanel(topStrip.transform, $"HudSurv_{i}", new Vector2(-435f + i * 112f, 36f), new Vector2(82f, 76f), new Color(0.10f, 0.14f, 0.16f, 0.90f));
+                _hudAvatarBgs[i] = frame.GetComponent<Image>();
+                _hudAvatarOutlines[i] = AddOutline(frame, new Color(0.28f, 0.36f, 0.40f, 0.85f), 1.8f);
+
+                var btn = frame.AddComponent<Button>();
+                btn.targetGraphic = _hudAvatarBgs[i];
+                btn.onClick.AddListener(() =>
+                {
+                    string pid = _hudSlotPlayerIds[slotIdx];
+                    if (string.IsNullOrEmpty(pid)) return;
+                    AudioController.Instance?.PlaySfx("sfx_upgrade", 0.28f);
+                    CloseModals();
+                    QuarantineWorldController.Instance?.FocusCameraOnPlayer(pid);
+                });
 
                 var avGo = new GameObject("Img", typeof(RectTransform), typeof(Image));
                 avGo.transform.SetParent(frame.transform, false);
-                avGo.GetComponent<RectTransform>().sizeDelta = new Vector2(70f, 70f);
+                avGo.GetComponent<RectTransform>().sizeDelta = new Vector2(68f, 68f);
                 _hudAvatarImgs[i] = avGo.GetComponent<Image>();
                 _hudAvatarImgs[i].preserveAspect = true;
+                _hudAvatarImgs[i].raycastTarget = false;
 
                 var clawGo = new GameObject("DeadClaw", typeof(RectTransform), typeof(Image));
                 clawGo.transform.SetParent(frame.transform, false);
-                clawGo.GetComponent<RectTransform>().sizeDelta = new Vector2(74f, 74f);
-                clawGo.GetComponent<Image>().sprite = ResourceBank.GetSprite("fx_claw_slash");
+                clawGo.GetComponent<RectTransform>().sizeDelta = new Vector2(72f, 72f);
+                var clawImg = clawGo.GetComponent<Image>();
+                clawImg.sprite = ResourceBank.GetSprite("fx_claw_slash");
+                clawImg.raycastTarget = false;
                 clawGo.SetActive(false);
                 _hudDeadClaws[i] = clawGo;
+
+                var tagBg = CreatePanel(frame.transform, "SlotTag", new Vector2(26f, -24f), new Vector2(28f, 22f), new Color(0.12f, 0.56f, 0.34f, 0.96f));
+                tagBg.GetComponent<Image>().raycastTarget = false;
+                _hudAvatarTagBgs[i] = tagBg;
+                _hudAvatarTagTxts[i] = CreateText(tagBg.transform, "我", Vector2.zero, new Vector2(28f, 22f), 15, Color.white, TextAnchor.MiddleCenter, true);
+                tagBg.SetActive(false);
             }
 
             var bossFrame = CreatePanel(topStrip.transform, "HudBoss", new Vector2(365f, 36f), new Vector2(210f, 76f), new Color(0.18f, 0.09f, 0.10f, 0.90f));
@@ -1026,34 +1145,55 @@ namespace QuarantineTp.UI
             bAv.GetComponent<Image>().preserveAspect = true;
             _hudTyrantLvlTxt = CreateText(bossFrame.transform, "乘务长\nLv.1", new Vector2(32f, 0f), new Vector2(120f, 70f), 21, new Color(0.96f, 0.56f, 0.50f), TextAnchor.MiddleCenter, true);
 
-            // Row 3: Guided Quest Strip
-            var questStrip = CreatePanel(topStrip.transform, "QuestStrip", new Vector2(0f, -42f), new Vector2(1040f, 52f), new Color(0.08f, 0.11f, 0.13f, 0.82f));
-            _questBarTxt = CreateText(questStrip.transform, "1. 专列即将驶入红雾！快进空包厢锁门并上铺装睡", new Vector2(-80f, 0f), new Vector2(820f, 48f), 22, new Color(0.92f, 0.90f, 0.84f), TextAnchor.MiddleLeft);
-            _questStatusTxt = CreateText(questStrip.transform, "进行中", new Vector2(420f, 0f), new Vector2(140f, 44f), 21, new Color(0.58f, 0.65f, 0.68f), TextAnchor.MiddleCenter);
-            _questClaimBtn = CreateStyledButton(questStrip.transform, "领取赏金", new Vector2(415f, 0f), new Vector2(162f, 42f), new Color(0.20f, 0.54f, 0.34f), new Color(0.96f, 0.96f, 0.90f), 21, () =>
+            // Row 3: Persistent 3-Choice Win Condition Tracker + Quest Reward Claim Button
+            var questStrip = CreatePanel(topStrip.transform, "QuestStrip", new Vector2(0f, -40f), new Vector2(1040f, 50f), new Color(0.08f, 0.11f, 0.14f, 0.88f));
+            AddOutline(questStrip, new Color(0.28f, 0.42f, 0.48f, 0.70f), 1.2f);
+            _questBarTxt = CreateText(questStrip.transform, "胜法(3选1): 杀怪(血100%) | 熬黎明(3:30) | 车头拉闸(电箱0/2)", Vector2.zero, new Vector2(1000f, 46f), 22, new Color(0.95f, 0.92f, 0.78f), TextAnchor.MiddleCenter, true);
+            _questStatusTxt = CreateText(questStrip.transform, "", new Vector2(420f, 0f), new Vector2(140f, 44f), 20, new Color(0.58f, 0.65f, 0.68f), TextAnchor.MiddleCenter);
+            _questStatusTxt.gameObject.SetActive(false);
+            _questClaimBtn = CreateStyledButton(questStrip.transform, "领任务奖", new Vector2(425f, 0f), new Vector2(160f, 40f), new Color(0.16f, 0.56f, 0.34f), new Color(1f, 0.98f, 0.85f), 21, () =>
             {
                 AudioController.Instance?.PlaySfx("sfx_upgrade", 0.6f);
                 MultiplayerManager.Instance.SendClaimQuest();
             });
+            AddOutline(_questClaimBtn.gameObject, new Color(0.55f, 1f, 0.75f), 1.8f);
             _questClaimBtn.gameObject.SetActive(false);
 
-            // Row 4: Train Station / Red-Mist Tunnel Rule Live Status Bar!
-            var cycleStrip = CreatePanel(topStrip.transform, "TrainCycleStrip", new Vector2(0f, -108f), new Vector2(1040f, 56f), new Color(0.10f, 0.18f, 0.18f, 0.85f));
-            AddOutline(cycleStrip, new Color(0.32f, 0.52f, 0.50f, 0.70f), 1.5f);
+            // Row 4: High-Contrast Current Phase Action Directive Bar!
+            var cycleStrip = CreatePanel(topStrip.transform, "TrainCycleStrip", new Vector2(0f, -108f), new Vector2(1040f, 62f), new Color(0.10f, 0.18f, 0.18f, 0.92f));
+            AddOutline(cycleStrip, new Color(0.76f, 0.68f, 0.45f, 0.85f), 2f);
             _trainCycleBarBg = cycleStrip.GetComponent<Image>();
-            _trainCycleBarTxt = CreateText(cycleStrip.transform, "【发车】专列发车准备中...", Vector2.zero, new Vector2(1010f, 52f), 21, new Color(0.95f, 0.92f, 0.85f), TextAnchor.MiddleCenter, true);
+            _trainCycleBarTxt = CreateText(cycleStrip.transform, "【开局抢房】快摇杆进空包厢锁门上床！", Vector2.zero, new Vector2(1010f, 56f), 23, Color.white, TextAnchor.MiddleCenter, true);
 
-            // Big Countdown during ROAMING
-            _roamCountdownBigTxt = CreateText(_inGameHudScreen.transform, "22", new Vector2(0f, 510f), new Vector2(320f, 150f), 112, new Color(0.95f, 0.14f, 0.16f), TextAnchor.MiddleCenter, true);
+            // Big Urgent Countdown (ROAMING or Final 6s Station Whistle Return!)
+            _roamCountdownBigTxt = CreateText(_inGameHudScreen.transform, "14", new Vector2(0f, 515f), new Vector2(360f, 140f), 112, new Color(0.98f, 0.20f, 0.20f), TextAnchor.MiddleCenter, true);
+            _roamCountdownSubTxt = CreateText(_inGameHudScreen.transform, "快进空包厢锁门上床！", new Vector2(0f, 432f), new Vector2(560f, 46f), 28, new Color(1f, 0.90f, 0.42f), TextAnchor.MiddleCenter, true);
+            _roamCountdownSubTxt.gameObject.SetActive(false);
 
             // Scheme A: Top-Left Train Topology Minimap + Screen-Edge Threat & Home Radar
             BuildMinimapAndEdgeRadar();
+
+            // Persistent Carried Black Market Gear & Picked Ticket Chips Dock (cleanly below Minimap)
+            BuildBuffDock();
 
             // Center Event Toast Banner (shifted slightly right/down so it never collides with top-left minimap)
             _centerBannerGo = CreatePanel(_inGameHudScreen.transform, "CenterBanner", new Vector2(82f, 355f), new Vector2(700f, 84f), new Color(0.16f, 0.08f, 0.12f, 0.94f));
             AddOutline(_centerBannerGo, new Color(0.92f, 0.45f, 0.35f), 2.5f);
             _centerBannerTxt = CreateText(_centerBannerGo.transform, "", Vector2.zero, new Vector2(668f, 76f), 24, new Color(1f, 0.92f, 0.78f), TextAnchor.MiddleCenter, true);
             _centerBannerGo.SetActive(false);
+
+            // Live Teammate Camera Spectate Pill (tap to snap right back to self!)
+            _spectateBannerGo = CreatePanel(_inGameHudScreen.transform, "SpectateBanner", new Vector2(82f, 600f), new Vector2(680f, 54f), new Color(0.09f, 0.14f, 0.19f, 0.95f));
+            AddOutline(_spectateBannerGo, new Color(1f, 0.84f, 0.32f, 0.95f), 2.2f);
+            var specBtn = _spectateBannerGo.AddComponent<Button>();
+            specBtn.targetGraphic = _spectateBannerGo.GetComponent<Image>();
+            specBtn.onClick.AddListener(() =>
+            {
+                AudioController.Instance?.PlaySfx("sfx_upgrade", 0.3f);
+                QuarantineWorldController.Instance?.FocusCameraOnMyRoomOrSelf();
+            });
+            _spectateBannerTxt = CreateText(_spectateBannerGo.transform, "", Vector2.zero, new Vector2(656f, 46f), 21, new Color(1f, 0.93f, 0.62f), TextAnchor.MiddleCenter, true);
+            _spectateBannerGo.SetActive(false);
 
             // Virtual Joystick + Walking Context Buttons
             _joystick = VirtualJoystick.Create(_inGameHudScreen.transform);
@@ -1079,6 +1219,14 @@ namespace QuarantineTp.UI
             AddOutline(_ctxInteractBtn.gameObject, new Color(1f, 0.82f, 0.25f), 3.5f);
             _ctxInteractBtnTxt = _ctxInteractBtn.GetComponentInChildren<Text>();
             _ctxInteractBtn.gameObject.SetActive(false);
+
+            // Always-available Early Settlement Exit button for Ghost Paper Crane players
+            _ghostEarlyExitBtn = CreateStyledButton(_inGameHudScreen.transform, "提前结算退出", new Vector2(320f, -425f), new Vector2(230f, 74f), new Color(0.36f, 0.15f, 0.15f, 0.94f), new Color(1f, 0.88f, 0.65f), 24, () =>
+            {
+                TriggerEarlyGhostSettlement();
+            });
+            AddOutline(_ghostEarlyExitBtn.gameObject, new Color(0.90f, 0.45f, 0.35f), 2.2f);
+            _ghostEarlyExitBtn.gameObject.SetActive(false);
 
             // Right-Column In-Bed Action Stack (Zero overlap!)
             _repairSkillBtn = CreateStyledButton(_inGameHudScreen.transform, "符纸\n封门", new Vector2(425f, -755f), new Vector2(132f, 132f), new Color(0.1f, 0.42f, 0.22f, 0.94f), new Color(0.35f, 1f, 0.5f), 26, () =>
@@ -1182,22 +1330,111 @@ namespace QuarantineTp.UI
             var mp = MultiplayerManager.Instance;
             var me = mp.GetSelfPlayer();
 
-            // Train Cycle & Rule Strip
+            // Precompute match win telemetry & whether Boss is currently banging MY door!
+            int bossPct = state.tyrant != null ? Mathf.RoundToInt(100f * state.tyrant.hp / Mathf.Max(1, state.tyrant.maxHp)) : 100;
+            int decryptedCnt = 0;
+            if (state.bulkheads != null)
+            {
+                foreach (var b in state.bulkheads) if (b.decrypted) decryptedCnt++;
+            }
+            int alivePassCnt = 0;
+            if (state.players != null)
+            {
+                foreach (var p in state.players) if (!p.isConductorPlayer && p.alive) alivePassCnt++;
+            }
+
+            bool bossHittingMyDoor = false;
+            int myDoorPct = 100;
+            if (me != null && me.alive && !me.isConductorPlayer && state.tyrant != null && state.rooms != null &&
+                me.roomId >= 0 && me.roomId < state.rooms.Length && state.tyrant.targetRoomId == me.roomId)
+            {
+                var myRoomSt = state.rooms[me.roomId];
+                myDoorPct = Mathf.RoundToInt(100f * myRoomSt.doorHp / Mathf.Max(1, myRoomSt.doorMaxHp));
+                if (mp.MapData?.rooms != null && me.roomId < mp.MapData.rooms.Length)
+                {
+                    var rd = mp.MapData.rooms[me.roomId];
+                    float dDoor = Vector2.Distance(new Vector2(state.tyrant.x, state.tyrant.y), new Vector2(rd.doorCol + 0.5f, rd.doorRow + 0.5f));
+                    bossHittingMyDoor = dDoor <= 3.6f;
+                }
+            }
+
+            // Row 4: High-Contrast Dynamic Action Directive Bar (plain Chinese, instant action!)
+            float flash = Mathf.PingPong(Time.unscaledTime * 3.8f, 1f);
             if (state.phase == "ROAMING")
             {
-                _trainCycleBarBg.color = new Color(0.32f, 0.18f, 0.1f, 0.95f);
-                _trainCycleBarTxt.text = $"【发车】发车倒计时 {state.countdownSec}s：快找带特质的卧铺包厢锁门装睡！";
+                if (me != null && !me.inBed && !me.isConductorPlayer)
+                {
+                    _trainCycleBarBg.color = Color.Lerp(new Color(0.46f, 0.22f, 0.08f, 0.96f), new Color(0.64f, 0.30f, 0.08f, 0.98f), flash);
+                    _trainCycleBarTxt.text = $"【开局抢房 {state.countdownSec}s】快摇杆进空包厢 -> 锁门 -> 上床躺平！";
+                }
+                else
+                {
+                    _trainCycleBarBg.color = new Color(0.10f, 0.28f, 0.28f, 0.96f);
+                    _trainCycleBarTxt.text = $"【已安全躺平 {state.countdownSec}s】点地板【+】造炮台，红雾马上降临！";
+                }
             }
             else if (state.trainCycle == "STATION")
             {
-                _trainCycleBarBg.color = new Color(0.1f, 0.34f, 0.26f, 0.96f);
-                string cabHint = state.headCabOpen ? $"车头已开({state.brakePct}%)" : $"车头破译({state.brakeDecryptPct}%)";
-                _trainCycleBarTxt.text = $"【靠站】停靠【{state.stationName}】{state.cycleSec}s ｜ 侧门已开，可点[下铺探索]搜刮 ｜ {cabHint}";
+                if (state.cycleSec <= 6)
+                {
+                    _trainCycleBarBg.color = Color.Lerp(new Color(0.58f, 0.14f, 0.08f, 0.96f), new Color(0.84f, 0.24f, 0.10f, 0.98f), flash);
+                    if (me != null && me.isGhost)
+                    {
+                        _trainCycleBarTxt.text = $"【汽笛警报！剩{state.cycleSec}秒】红雾将至！飞去帮存活队友修门减速！";
+                    }
+                    else
+                    {
+                        _trainCycleBarTxt.text = (me != null && me.inBed)
+                            ? $"【汽笛警报！剩{state.cycleSec}秒】红雾将至！你已在包厢内，准备防卫！"
+                            : $"【汽笛警报！剩{state.cycleSec}秒】立刻跟绿标跑回包厢锁门上床！";
+                    }
+                }
+                else
+                {
+                    _trainCycleBarBg.color = new Color(0.08f, 0.40f, 0.25f, 0.96f);
+                    if (me != null && me.isGhost)
+                    {
+                        _trainCycleBarTxt.text = $"【靠站 {state.cycleSec}s】灵能纸鹤可穿墙飞行，帮队友修门减速乘务长！";
+                    }
+                    else if (me != null && me.inBed)
+                    {
+                        _trainCycleBarTxt.text = $"【安全靠站 {state.cycleSec}s】点右下绿色【下铺搜刮】出门抢宝箱/破译电箱！";
+                    }
+                    else
+                    {
+                        _trainCycleBarTxt.text = $"【安全靠站 {state.cycleSec}s】靠近宝箱/电箱自动搜刮，最后6秒听到汽笛快回床！";
+                    }
+                }
             }
             else
             {
-                _trainCycleBarBg.color = new Color(0.38f, 0.08f, 0.12f, 0.96f);
-                _trainCycleBarTxt.text = $"【隧道】红雾隧道({state.cycleSec}s) ｜ {state.activeRuleText}";
+                // TUNNEL (Red-Mist Patrol)
+                if (bossHittingMyDoor)
+                {
+                    _trainCycleBarBg.color = Color.Lerp(new Color(0.45f, 0.06f, 0.08f, 0.96f), new Color(0.82f, 0.12f, 0.14f, 0.98f), flash);
+                    _trainCycleBarTxt.text = $"【急报！乘务长正砸你的门 (血{myDoorPct}%)】快点右下【符纸封门】或升铁门！";
+                }
+                else if (me != null && me.isGhost)
+                {
+                    _trainCycleBarBg.color = new Color(0.10f, 0.24f, 0.34f, 0.96f);
+                    _trainCycleBarTxt.text = "【灵能纸鹤助战】穿墙飞到队友包厢旁，点右下【灵鹤护门】助队友获胜！";
+                }
+                else if (me != null && me.isConductorPlayer)
+                {
+                    _trainCycleBarBg.color = new Color(0.44f, 0.08f, 0.10f, 0.96f);
+                    _trainCycleBarTxt.text = $"【红雾查票 {state.cycleSec}s】追击逃票乘客，用右下技能砸破包厢门！";
+                }
+                else if (me != null && me.alive && !me.inBed)
+                {
+                    _trainCycleBarBg.color = Color.Lerp(new Color(0.55f, 0.08f, 0.10f, 0.96f), new Color(0.84f, 0.14f, 0.16f, 0.98f), flash);
+                    _trainCycleBarTxt.text = $"【危险！红雾查票中({state.cycleSec}s)】走廊会被瞬杀！快跟绿标回包厢锁门！";
+                }
+                else
+                {
+                    _trainCycleBarBg.color = new Color(0.34f, 0.08f, 0.12f, 0.96f);
+                    string passHint = (me != null && me.hasPass > 0 && !me.usedRuleThisWave) ? "（可点亮证反薅）" : "";
+                    _trainCycleBarTxt.text = $"【红雾查票 {state.cycleSec}s】不要出门！躺床攒币，点地板【+】造炮台/升门{passHint}";
+                }
             }
 
             if (me != null)
@@ -1205,11 +1442,51 @@ namespace QuarantineTp.UI
                 _goldTxt.text = me.gold.ToString();
                 _powerTxt.text = me.power.ToString();
                 _passBadgeTxt.text = $"免检金章: {me.hasPass}";
-                _questBarTxt.text = me.isConductorPlayer
-                    ? "【乘务长目标】摇杆巡查各节车厢，砸破包厢门淘汰所有逃票乘客！"
-                    : (me.isGhost ? "【灵能纸鹤】自由飞行靠近队友包厢，点击右下[灵鹤护门]减速乘务长并修门！" : me.questText);
-                _questClaimBtn.gameObject.SetActive(!me.isConductorPlayer && me.alive && me.questClaimable);
-                _questStatusTxt.gameObject.SetActive(me.isConductorPlayer || !me.questClaimable);
+
+                // Row 3: Persistent 3-Choice Win Condition Tracker
+                string cabShort = state.headCabOpen ? $"拉闸{state.brakePct}%" : $"电箱{decryptedCnt}/2";
+                string dawnShort = FormatMinSec(state.remainSec);
+                bool showClaim = !me.isConductorPlayer && me.alive && me.questClaimable;
+                _questClaimBtn.gameObject.SetActive(showClaim);
+                _questStatusTxt.gameObject.SetActive(false);
+
+                var qrt = _questBarTxt.rectTransform;
+                if (showClaim)
+                {
+                    qrt.anchoredPosition = new Vector2(-86f, 0f);
+                    qrt.sizeDelta = new Vector2(835f, 46f);
+                    _questBarTxt.alignment = TextAnchor.MiddleLeft;
+                    _questBarTxt.fontSize = 20;
+                }
+                else
+                {
+                    qrt.anchoredPosition = Vector2.zero;
+                    qrt.sizeDelta = new Vector2(1000f, 46f);
+                    _questBarTxt.alignment = TextAnchor.MiddleCenter;
+                    _questBarTxt.fontSize = 22;
+                }
+
+                if (me.isConductorPlayer)
+                {
+                    _questBarTxt.text = $"【乘务长目标】淘汰全部乘客即胜！  黎明倒计时 {dawnShort}  |  当前生还 {alivePassCnt}人";
+                }
+                else if (me.isGhost)
+                {
+                    _questBarTxt.text = $"【纸鹤助战】队友赢你就赢!  杀怪({bossPct}%) | 熬黎明({dawnShort}) | 拉闸({cabShort})";
+                }
+                else
+                {
+                    _questBarTxt.text = $"胜法(3选1): 杀怪(血{bossPct}%)  |  熬黎明({dawnShort})  |  车头拉闸({cabShort})";
+                }
+
+                // Trigger Ghost Paper Crane Explanation Modal ONCE immediately on elimination!
+                if (!_shownGhostModalThisMatch && me.isGhost && !me.alive)
+                {
+                    _shownGhostModalThisMatch = true;
+                    CloseModals();
+                    if (_chipModal != null) _chipModal.SetActive(false);
+                    OpenGhostTransformModal(me.deathReason);
+                }
 
                 // Roguelike Ticket Imprint 3-Choice Popup check!
                 if (me.alive && !me.isConductorPlayer && me.pendingChips != null && me.pendingChips.Length > 0)
@@ -1229,14 +1506,15 @@ namespace QuarantineTp.UI
                 // 1v6 Human Conductor UI vs Passenger / Ghost UI
                 if (me.isConductorPlayer)
                 {
-                    _joystick.gameObject.SetActive(state.phase == "HUNTING");
                     _conductorSkillTray.SetActive(state.phase == "HUNTING");
+                    _joystick.gameObject.SetActive(state.phase == "HUNTING");
                     _repairSkillBtn.gameObject.SetActive(false);
                     _leaveBedBtn.gameObject.SetActive(false);
                     _ruleActionBtn.gameObject.SetActive(false);
                     _ctxDoorBtn.gameObject.SetActive(false);
                     _ctxBedBtn.gameObject.SetActive(false);
                     _ctxInteractBtn.gameObject.SetActive(false);
+                    if (_ghostEarlyExitBtn != null) _ghostEarlyExitBtn.gameObject.SetActive(false);
 
                     if (state.tyrant != null)
                     {
@@ -1255,11 +1533,13 @@ namespace QuarantineTp.UI
                     _ctxDoorBtn.gameObject.SetActive(false);
                     _ctxBedBtn.gameObject.SetActive(false);
                     _ctxInteractBtn.gameObject.SetActive(true);
-                    _ctxInteractBtnTxt.text = me.repairSkillCd > 0 ? $"护门冷却({me.repairSkillCd}s)" : "✦灵鹤护门减速";
+                    _ctxInteractBtnTxt.text = me.repairSkillCd > 0 ? $"护门冷却({me.repairSkillCd}s)" : "★灵鹤护门减速";
+                    if (_ghostEarlyExitBtn != null) _ghostEarlyExitBtn.gameObject.SetActive(true);
                 }
                 else
                 {
                     _conductorSkillTray.SetActive(false);
+                    if (_ghostEarlyExitBtn != null) _ghostEarlyExitBtn.gameObject.SetActive(false);
                     bool walking = me.alive && !me.inBed;
                     _joystick.gameObject.SetActive(walking);
                     _repairSkillBtn.gameObject.SetActive(me.inBed && me.alive);
@@ -1285,10 +1565,14 @@ namespace QuarantineTp.UI
                     {
                         _repairSkillTxt.text = me.repairSkillCd > 0 ? $"冷却\n{me.repairSkillCd}s" : "符纸\n封门";
                         _repairSkillBtn.interactable = me.repairSkillCd <= 0;
-                        _leaveBedBtn.GetComponent<Image>().color = state.trainCycle == "STATION"
-                            ? new Color(0.12f, 0.52f, 0.36f, 0.96f)
-                            : new Color(0.32f, 0.22f, 0.18f, 0.92f);
-                        _leaveBedTxt.text = state.trainCycle == "STATION" ? "下铺\n搜刮!" : "冒险\n下铺";
+                        bool isStation = state.trainCycle == "STATION";
+                        _leaveBedBtn.GetComponent<Image>().color = isStation
+                            ? new Color(0.10f, 0.58f, 0.34f, 0.98f)
+                            : new Color(0.30f, 0.14f, 0.15f, 0.90f);
+                        _leaveBedTxt.text = isStation ? "★下铺\n搜刮!" : "红雾\n勿出";
+                        _leaveBedTxt.color = isStation ? new Color(1f, 0.98f, 0.72f) : new Color(0.95f, 0.65f, 0.65f);
+                        float lbScale = isStation ? (1.0f + 0.06f * Mathf.Sin(Time.unscaledTime * 6f)) : 1.0f;
+                        _leaveBedBtn.transform.localScale = new Vector3(lbScale, lbScale, 1f);
                     }
 
                     if (walking && mp.MapData?.rooms != null)
@@ -1334,7 +1618,7 @@ namespace QuarantineTp.UI
                                 if (bh.decrypted && !bh.closed &&
                                     Vector2.Distance(new Vector2(me.x, me.y), new Vector2(bh.switchX, bh.switchY)) <= 2.3f)
                                 {
-                                    interactPrompt = "✦ 拉下风挡闸门";
+                                    interactPrompt = "★ 拉下风挡闸门";
                                     break;
                                 }
                             }
@@ -1359,12 +1643,32 @@ namespace QuarantineTp.UI
                 }
             }
 
-            _roamCountdownBigTxt.gameObject.SetActive(state.phase == "ROAMING" && state.countdownSec > 0);
-            if (_roamCountdownBigTxt.gameObject.activeSelf)
+            bool showRoamCd = state.phase == "ROAMING" && state.countdownSec > 0;
+            bool showWhistleCd = state.phase == "HUNTING" && state.trainCycle == "STATION" && state.cycleSec > 0 && state.cycleSec <= 6 &&
+                                 me != null && me.alive && !me.inBed && !me.isConductorPlayer;
+            _roamCountdownBigTxt.gameObject.SetActive(showRoamCd || showWhistleCd);
+            if (_roamCountdownSubTxt != null) _roamCountdownSubTxt.gameObject.SetActive(showRoamCd || showWhistleCd);
+            if (showRoamCd)
             {
                 _roamCountdownBigTxt.text = state.countdownSec.ToString();
+                _roamCountdownBigTxt.color = (me != null && me.inBed) ? new Color(0.45f, 0.95f, 0.72f) : new Color(0.98f, 0.20f, 0.20f);
+                if (_roamCountdownSubTxt != null)
+                {
+                    _roamCountdownSubTxt.text = (me != null && me.inBed) ? "已锁门上床！准备抵御红雾" : "快进空包厢锁门上床！";
+                }
+            }
+            else if (showWhistleCd)
+            {
+                _roamCountdownBigTxt.text = state.cycleSec.ToString();
+                _roamCountdownBigTxt.color = new Color(1f, 0.38f, 0.16f);
+                if (_roamCountdownSubTxt != null)
+                {
+                    _roamCountdownSubTxt.text = "汽笛警报！快回包厢锁门！";
+                }
             }
 
+            string followId = QuarantineWorldController.Instance != null ? QuarantineWorldController.Instance.CameraFollowPlayerId : "";
+            PlayerStateDto spectatedPlayer = null;
             if (state.players != null)
             {
                 for (int i = 0; i < 6; i++)
@@ -1372,13 +1676,99 @@ namespace QuarantineTp.UI
                     if (i < state.players.Length)
                     {
                         var p = state.players[i];
+                        _hudSlotPlayerIds[i] = p.id;
                         _hudAvatarImgs[i].enabled = true;
                         _hudAvatarImgs[i].sprite = ResourceBank.GetSprite(
                             p.isConductorPlayer ? "conductor_boss" : (p.isGhost ? "ghost_crane" : (p.avatarIdx == 0 ? "male_idle" : "female_idle"))
                         );
                         _hudAvatarImgs[i].color = p.alive ? Color.white : new Color(0.6f, 0.85f, 1f);
                         _hudDeadClaws[i].SetActive(!p.alive && !p.isGhost);
+
+                        bool isMeSlot = p.id == mp.SelfPlayerId;
+                        bool isWatching = !string.IsNullOrEmpty(followId) && p.id == followId;
+                        if (isWatching) spectatedPlayer = p;
+
+                        if (_hudAvatarOutlines[i] != null && _hudAvatarBgs[i] != null)
+                        {
+                            if (isWatching)
+                            {
+                                _hudAvatarOutlines[i].effectColor = new Color(1f, 0.86f, 0.28f, 1f);
+                                _hudAvatarOutlines[i].effectDistance = new Vector2(3.2f, -3.2f);
+                                _hudAvatarBgs[i].color = new Color(0.24f, 0.20f, 0.08f, 0.96f);
+                            }
+                            else if (isMeSlot && string.IsNullOrEmpty(followId))
+                            {
+                                _hudAvatarOutlines[i].effectColor = new Color(0.32f, 0.96f, 0.62f, 0.96f);
+                                _hudAvatarOutlines[i].effectDistance = new Vector2(2.6f, -2.6f);
+                                _hudAvatarBgs[i].color = new Color(0.08f, 0.20f, 0.16f, 0.94f);
+                            }
+                            else
+                            {
+                                _hudAvatarOutlines[i].effectColor = new Color(0.28f, 0.36f, 0.40f, 0.85f);
+                                _hudAvatarOutlines[i].effectDistance = new Vector2(1.8f, -1.8f);
+                                _hudAvatarBgs[i].color = new Color(0.10f, 0.14f, 0.16f, 0.90f);
+                            }
+                        }
+
+                        if (_hudAvatarTagBgs[i] != null && _hudAvatarTagTxts[i] != null)
+                        {
+                            if (isWatching)
+                            {
+                                _hudAvatarTagBgs[i].SetActive(true);
+                                _hudAvatarTagBgs[i].GetComponent<Image>().color = new Color(0.84f, 0.56f, 0.10f, 0.98f);
+                                _hudAvatarTagTxts[i].text = "看";
+                            }
+                            else if (isMeSlot)
+                            {
+                                _hudAvatarTagBgs[i].SetActive(true);
+                                _hudAvatarTagBgs[i].GetComponent<Image>().color = new Color(0.12f, 0.58f, 0.34f, 0.96f);
+                                _hudAvatarTagTxts[i].text = "我";
+                            }
+                            else
+                            {
+                                _hudAvatarTagBgs[i].SetActive(false);
+                            }
+                        }
                     }
+                    else
+                    {
+                        _hudSlotPlayerIds[i] = "";
+                        if (_hudAvatarTagBgs[i] != null) _hudAvatarTagBgs[i].SetActive(false);
+                    }
+                }
+            }
+
+            if (_spectateBannerGo != null && _spectateBannerTxt != null)
+            {
+                bool showSpec = spectatedPlayer != null && spectatedPlayer.id != mp.SelfPlayerId;
+                _spectateBannerGo.SetActive(showSpec);
+                if (showSpec)
+                {
+                    string actDesc;
+                    if (spectatedPlayer.isConductorPlayer)
+                    {
+                        actDesc = "扮演乘务长巡查中";
+                    }
+                    else if (spectatedPlayer.isGhost)
+                    {
+                        actDesc = "灵能纸鹤飞行助战中";
+                    }
+                    else if (!spectatedPlayer.alive)
+                    {
+                        actDesc = "已淘汰";
+                    }
+                    else if (spectatedPlayer.inBed)
+                    {
+                        string rName = (spectatedPlayer.roomId >= 0 && mp.MapData?.rooms != null && spectatedPlayer.roomId < mp.MapData.rooms.Length)
+                            ? mp.MapData.rooms[spectatedPlayer.roomId].name
+                            : "包厢内";
+                        actDesc = $"{rName} 躺床发育中";
+                    }
+                    else
+                    {
+                        actDesc = state.trainCycle == "STATION" ? "靠站搜刮探索中" : "走廊移动中";
+                    }
+                    _spectateBannerTxt.text = $"正在看【{spectatedPlayer.name}】· {actDesc}  [点此回自己]";
                 }
             }
 
@@ -1415,6 +1805,7 @@ namespace QuarantineTp.UI
             }
 
             SyncMinimapAndEdgeRadar(state);
+            SyncBuffDock(state, me);
         }
 
         // ====================================================================
@@ -1619,7 +2010,7 @@ namespace QuarantineTp.UI
         }
 
         // ====================================================================
-        // MODAL A: 4-TAB BUILD FACILITY MODAL (With Scrollable Compact Cards!)
+        // MODAL A: 5-TAB BUILD FACILITY MODAL (With Golden Daily Black Market Tab!)
         // ====================================================================
         private void BuildBuildModal()
         {
@@ -1634,24 +2025,41 @@ namespace QuarantineTp.UI
             CreateText(win.transform, "包厢改装装置", new Vector2(0f, 425f), new Vector2(420f, 64f), 42, new Color(0.98f, 0.78f, 0.32f), TextAnchor.MiddleCenter, true);
             CreateStyledButton(win.transform, "X", new Vector2(415f, 425f), new Vector2(72f, 64f), new Color(0.22f, 0.25f, 0.3f), Color.white, 30, CloseModals);
 
-            string[] tabIds = { "basic", "energy", "hitech", "blacktech" };
-            string[] tabNames = { "基础防卫", "灵能印钞", "符文装置", "专列黑科技" };
-            for (int i = 0; i < 4; i++)
+            string[] tabIds = { "basic", "energy", "hitech", "blacktech", "blackmarket" };
+            string[] tabNames = { "基础防卫", "灵能印钞", "符文装置", "专列黑科技", "★今日黑市" };
+            for (int i = 0; i < tabIds.Length; i++)
             {
                 string tid = tabIds[i];
-                var tBtn = CreateStyledButton(win.transform, tabNames[i], new Vector2(-322f + i * 215f, 340f), new Vector2(202f, 66f), new Color(0.22f, 0.26f, 0.3f), Color.white, 25, () =>
+                bool isBm = tid == "blackmarket";
+                var tBtn = CreateStyledButton(
+                    win.transform,
+                    tabNames[i],
+                    new Vector2(-360f + i * 180f, 344f),
+                    new Vector2(170f, 64f),
+                    isBm ? new Color(0.38f, 0.26f, 0.10f) : new Color(0.22f, 0.26f, 0.3f),
+                    isBm ? new Color(1f, 0.92f, 0.56f) : Color.white,
+                    21,
+                    () =>
+                    {
+                        _activeBuildTab = tid;
+                        RefreshBuildModalItems();
+                    }
+                );
+                if (isBm)
                 {
-                    _activeBuildTab = tid;
-                    RefreshBuildModalItems();
-                });
+                    AddOutline(tBtn.gameObject, new Color(0.98f, 0.76f, 0.26f, 0.95f), 2.2f);
+                    _bmTabBadgeDot = CreatePanel(tBtn.transform, "BmDot", new Vector2(74f, 24f), new Vector2(20f, 20f), new Color(0.28f, 0.98f, 0.54f));
+                    _bmTabBadgeDot.GetComponent<Image>().sprite = ResourceBank.GetCircleSprite();
+                    _bmTabBadgeDot.SetActive(false);
+                }
                 _tabBgMap[tid] = tBtn.GetComponent<Image>();
             }
 
             var listContainer = new GameObject("ListContainer", typeof(RectTransform));
             listContainer.transform.SetParent(win.transform, false);
             var lrt = listContainer.GetComponent<RectTransform>();
-            lrt.anchoredPosition = new Vector2(0f, -65f);
-            lrt.sizeDelta = new Vector2(880f, 700f);
+            lrt.anchoredPosition = new Vector2(0f, -68f);
+            lrt.sizeDelta = new Vector2(880f, 740f);
             _buildListRoot = listContainer.transform;
 
             _buildModal.SetActive(false);
@@ -1659,64 +2067,139 @@ namespace QuarantineTp.UI
 
         private void RefreshBuildModalItems()
         {
+            var me = MultiplayerManager.Instance?.GetSelfPlayer();
+            bool hasBm = HasAnyBuildableBlackMarketItem(me);
+            if (_bmTabBadgeDot != null) _bmTabBadgeDot.SetActive(hasBm);
+
             foreach (var kv in _tabBgMap)
             {
-                kv.Value.color = kv.Key == _activeBuildTab
-                    ? new Color(0.18f, 0.56f, 0.34f)
-                    : new Color(0.22f, 0.26f, 0.3f);
+                if (kv.Key == "blackmarket")
+                {
+                    kv.Value.color = kv.Key == _activeBuildTab
+                        ? new Color(0.72f, 0.48f, 0.12f)
+                        : new Color(0.32f, 0.22f, 0.09f);
+                }
+                else
+                {
+                    kv.Value.color = kv.Key == _activeBuildTab
+                        ? new Color(0.18f, 0.56f, 0.34f)
+                        : new Color(0.22f, 0.26f, 0.3f);
+                }
             }
 
             foreach (Transform child in _buildListRoot) Destroy(child.gameObject);
 
-            var me = MultiplayerManager.Instance?.GetSelfPlayer();
-            int rowIdx = 0;
+            bool isBmTab = _activeBuildTab == "blackmarket";
+            var filtered = new List<BuildingSpec>();
             foreach (var spec in GameCatalogClient.Buildings)
             {
-                if (spec.category != _activeBuildTab) continue;
+                if (spec.category == _activeBuildTab) filtered.Add(spec);
+            }
+
+            // On the Daily Black Market tab, sort CARRIED (unlocked) wonders to the top!
+            if (isBmTab)
+            {
+                filtered.Sort((a, b) =>
+                {
+                    bool ua = me?.passiveItems != null && !string.IsNullOrEmpty(a.requiresPassiveItem) && System.Array.IndexOf(me.passiveItems, a.requiresPassiveItem) >= 0;
+                    bool ub = me?.passiveItems != null && !string.IsNullOrEmpty(b.requiresPassiveItem) && System.Array.IndexOf(me.passiveItems, b.requiresPassiveItem) >= 0;
+                    return ub.CompareTo(ua);
+                });
+            }
+
+            float cardH = isBmTab ? 132f : 186f;
+            float stride = isBmTab ? 142f : 205f;
+            float startY = isBmTab ? 286f : 245f;
+
+            int rowIdx = 0;
+            foreach (var spec in filtered)
+            {
                 var lv1 = spec.levels[0];
 
-                bool unlocked = MetaSave.IsBuildingUnlocked(spec.typeId);
-                var bpInfo = MetaSave.GetBlueprint(spec.typeId);
-                int bpPrice = bpInfo != null ? bpInfo.price : 99;
+                bool unlocked;
+                string lockedBtnText;
+                string lockedToast;
+                if (isBmTab)
+                {
+                    unlocked = me?.passiveItems != null && !string.IsNullOrEmpty(spec.requiresPassiveItem) &&
+                               System.Array.IndexOf(me.passiveItems, spec.requiresPassiveItem) >= 0;
+                    var mSpec = MetaSave.GetItem(spec.requiresPassiveItem);
+                    string reqName = mSpec != null ? mSpec.name : "黑市神装";
+                    lockedBtnText = "未携带\n3号车黑市";
+                    lockedToast = $"【{spec.name}】为今日黑市限定奇观！请回大厅3号车黑市淘【{reqName}】携带入局解锁！";
+                }
+                else
+                {
+                    unlocked = MetaSave.IsBuildingUnlocked(spec.typeId);
+                    var bpInfo = MetaSave.GetBlueprint(spec.typeId);
+                    int bpPrice = bpInfo != null ? bpInfo.price : 99;
+                    lockedBtnText = $"未解锁\n图纸库{bpPrice}票";
+                    lockedToast = $"【{spec.name}】需回大厅【黑科技图纸库】花费 {bpPrice} 幽票永久解锁！";
+                }
 
-                var card = CreatePanel(_buildListRoot, $"Item_{spec.typeId}", new Vector2(0f, 245f - rowIdx * 205f), new Vector2(870f, 186f),
-                    unlocked ? new Color(0.18f, 0.2f, 0.25f) : new Color(0.12f, 0.12f, 0.15f));
-                AddOutline(card, unlocked ? new Color(0.3f, 0.34f, 0.4f) : new Color(0.56f, 0.40f, 0.22f), 2f);
+                Color cardBg = isBmTab
+                    ? (unlocked ? new Color(0.22f, 0.17f, 0.10f, 0.98f) : new Color(0.11f, 0.11f, 0.14f, 0.94f))
+                    : (unlocked ? new Color(0.18f, 0.2f, 0.25f) : new Color(0.12f, 0.12f, 0.15f));
+                Color borderCol = isBmTab
+                    ? (unlocked ? new Color(1f, 0.78f, 0.26f) : new Color(0.42f, 0.34f, 0.22f))
+                    : (unlocked ? new Color(0.3f, 0.34f, 0.4f) : new Color(0.56f, 0.40f, 0.22f));
 
-                var iconBox = CreatePanel(card.transform, "IconBox", new Vector2(-345f, 10f), new Vector2(124f, 124f), new Color(0.12f, 0.14f, 0.18f));
+                var card = CreatePanel(_buildListRoot, $"Item_{spec.typeId}", new Vector2(0f, startY - rowIdx * stride), new Vector2(870f, cardH), cardBg);
+                AddOutline(card, borderCol, isBmTab && unlocked ? 2.6f : 2f);
+
+                float iconBoxSz = isBmTab ? 96f : 124f;
+                var iconBox = CreatePanel(card.transform, "IconBox", new Vector2(-355f, isBmTab ? 0f : 10f), new Vector2(iconBoxSz, iconBoxSz), new Color(0.10f, 0.12f, 0.16f));
+                if (isBmTab && unlocked) AddOutline(iconBox, new Color(1f, 0.80f, 0.28f, 0.9f), 1.8f);
                 var spGo = new GameObject("Sp", typeof(RectTransform), typeof(Image));
                 spGo.transform.SetParent(iconBox.transform, false);
-                spGo.GetComponent<RectTransform>().sizeDelta = new Vector2(110f, 110f);
+                spGo.GetComponent<RectTransform>().sizeDelta = new Vector2(iconBoxSz - 12f, iconBoxSz - 12f);
                 var spImg = spGo.GetComponent<Image>();
                 spImg.sprite = ResourceBank.GetSprite(spec.spriteKey);
-                if (!unlocked) spImg.color = new Color(0.55f, 0.55f, 0.60f, 0.72f);
+                spImg.preserveAspect = true;
+                if (!unlocked) spImg.color = new Color(0.52f, 0.52f, 0.58f, 0.65f);
 
-                CreateText(card.transform, unlocked ? spec.name : $"[未解锁]{spec.name}", new Vector2(-345f, -68f), new Vector2(184f, 36f), 21,
-                    unlocked ? new Color(0.45f, 0.95f, 0.55f) : new Color(0.92f, 0.68f, 0.36f), TextAnchor.MiddleCenter, true);
-                CreateText(card.transform, lv1.statSummary, new Vector2(-22f, 34f), new Vector2(430f, 48f), 26, unlocked ? Color.white : new Color(0.75f, 0.78f, 0.82f), TextAnchor.MiddleLeft, true);
-                CreateText(card.transform, spec.desc, new Vector2(-22f, -26f), new Vector2(430f, 68f), 21, new Color(0.75f, 0.8f, 0.86f), TextAnchor.MiddleLeft);
+                string nameTag = isBmTab
+                    ? (unlocked ? $"★{spec.name}" : $"[未带]{spec.name}")
+                    : (unlocked ? spec.name : $"[未解锁]{spec.name}");
+                Color nameCol = isBmTab
+                    ? (unlocked ? new Color(1f, 0.88f, 0.38f) : new Color(0.75f, 0.62f, 0.42f))
+                    : (unlocked ? new Color(0.45f, 0.95f, 0.55f) : new Color(0.92f, 0.68f, 0.36f));
+
+                if (isBmTab)
+                {
+                    CreateText(card.transform, nameTag, new Vector2(-42f, 40f), new Vector2(465f, 34f), 23, nameCol, TextAnchor.MiddleLeft, true);
+                    CreateText(card.transform, lv1.statSummary, new Vector2(-42f, 4f), new Vector2(465f, 34f), 22, unlocked ? Color.white : new Color(0.72f, 0.75f, 0.80f), TextAnchor.MiddleLeft, true);
+                    CreateText(card.transform, spec.desc, new Vector2(-42f, -34f), new Vector2(465f, 42f), 18, new Color(0.78f, 0.84f, 0.88f), TextAnchor.MiddleLeft);
+                }
+                else
+                {
+                    CreateText(card.transform, nameTag, new Vector2(-345f, -68f), new Vector2(184f, 36f), 21, nameCol, TextAnchor.MiddleCenter, true);
+                    CreateText(card.transform, lv1.statSummary, new Vector2(-22f, 34f), new Vector2(430f, 48f), 26, unlocked ? Color.white : new Color(0.75f, 0.78f, 0.82f), TextAnchor.MiddleLeft, true);
+                    CreateText(card.transform, spec.desc, new Vector2(-22f, -26f), new Vector2(430f, 68f), 21, new Color(0.75f, 0.8f, 0.86f), TextAnchor.MiddleLeft);
+                }
 
                 string costLabel = !unlocked
-                    ? $"未解锁\n图纸库{bpPrice}票"
+                    ? lockedBtnText
                     : (lv1.costGold > 0 && lv1.costPower > 0
                         ? $"币 {lv1.costGold}\n电 {lv1.costPower}"
                         : (lv1.costPower > 0 ? $"电力 {lv1.costPower}" : $"列车币 {lv1.costGold}"));
                 bool canAfford = unlocked && me != null && me.gold >= lv1.costGold && me.power >= lv1.costPower;
 
                 string buildType = spec.typeId;
+                string capToast = lockedToast;
                 var buyBtn = CreateStyledButton(
                     card.transform,
                     costLabel,
                     new Vector2(305f, 0f),
-                    new Vector2(215f, 96f),
-                    !unlocked ? new Color(0.28f, 0.20f, 0.14f) : (canAfford ? new Color(0.2f, 0.48f, 0.42f) : new Color(0.24f, 0.26f, 0.28f)),
-                    !unlocked ? new Color(0.95f, 0.76f, 0.42f) : (canAfford ? new Color(1f, 0.92f, 0.35f) : new Color(0.62f, 0.65f, 0.68f)),
-                    unlocked ? 28 : 23,
+                    new Vector2(215f, isBmTab ? 84f : 96f),
+                    !unlocked ? new Color(0.24f, 0.18f, 0.14f) : (canAfford ? (isBmTab ? new Color(0.62f, 0.42f, 0.10f) : new Color(0.2f, 0.48f, 0.42f)) : new Color(0.24f, 0.26f, 0.28f)),
+                    !unlocked ? new Color(0.95f, 0.76f, 0.42f) : (canAfford ? new Color(1f, 0.94f, 0.45f) : new Color(0.62f, 0.65f, 0.68f)),
+                    unlocked ? (isBmTab ? 25 : 28) : 21,
                     () =>
                     {
                         if (!unlocked)
                         {
-                            ShowToastBanner($"【{spec.name}】需回大厅【黑科技图纸库】花费 {bpPrice} 幽票永久解锁！");
+                            ShowToastBanner(capToast);
                             return;
                         }
                         AudioController.Instance?.PlaySfx("sfx_upgrade", 0.65f);
@@ -1724,7 +2207,7 @@ namespace QuarantineTp.UI
                         CloseModals();
                     }
                 );
-                AddOutline(buyBtn.gameObject, unlocked ? new Color(0.35f, 0.68f, 0.65f) : new Color(0.75f, 0.55f, 0.28f), 2f);
+                AddOutline(buyBtn.gameObject, unlocked ? (isBmTab ? new Color(1f, 0.84f, 0.34f) : new Color(0.35f, 0.68f, 0.65f)) : new Color(0.65f, 0.48f, 0.26f), 2f);
                 rowIdx++;
             }
         }
@@ -1849,6 +2332,7 @@ namespace QuarantineTp.UI
 
             int previewStLvl = (!isMine || st.level >= spec.levels.Length) ? st.level : st.level + 1;
             _upgIconImg.sprite = ResourceBank.GetSprite(GameCatalogClient.GetStructureSpriteKey(st.typeId, previewStLvl));
+            _upgIconImg.preserveAspect = true;
             if (!isMine)
             {
                 var curr = spec.levels[Mathf.Min(spec.levels.Length - 1, st.level - 1)];
@@ -1861,12 +2345,13 @@ namespace QuarantineTp.UI
                 return;
             }
 
+            string cdSuffix = (st.typeId == "bm_paper_altar" && st.altarCd > 0) ? $"（充能中:{st.altarCd}s）" : "";
             if (st.level >= spec.levels.Length)
             {
                 var curr = spec.levels[spec.levels.Length - 1];
                 _upgNameTxt.text = curr.name;
                 _upgDescTxt.text = curr.statSummary;
-                _upgReqTxt.text = "已升至最高阶形态";
+                _upgReqTxt.text = "已升至最高阶形态" + cdSuffix;
                 _upgConfirmBtnTxt.text = "MAX";
                 _upgConfirmBtn.interactable = false;
                 return;
@@ -1875,7 +2360,7 @@ namespace QuarantineTp.UI
             var nxt = spec.levels[st.level];
             _upgNameTxt.text = nxt.name;
             _upgDescTxt.text = nxt.statSummary;
-            _upgReqTxt.text = spec.desc;
+            _upgReqTxt.text = spec.desc + cdSuffix;
             _upgReqTxt.color = new Color(0.75f, 0.82f, 0.88f);
             _upgConfirmBtnTxt.text = FormatCost(nxt.costGold, nxt.costPower);
             _upgConfirmBtn.interactable = true;
@@ -1902,22 +2387,30 @@ namespace QuarantineTp.UI
         // ====================================================================
         private void BuildResultScreen()
         {
-            _resultScreen = CreateFullPanel("ResultScreen", new Color(0.03f, 0.02f, 0.04f, 0.94f));
+            _resultScreen = CreateFullPanel("ResultScreen", new Color(0.03f, 0.02f, 0.04f, 0.95f));
+
+            _resultTitleTxt = CreateText(_resultScreen.transform, "专列破局到站", new Vector2(0f, 600f), new Vector2(940f, 96f), 54, new Color(1f, 0.86f, 0.28f), TextAnchor.MiddleCenter, true);
 
             var clawImg = new GameObject("ClawDecal", typeof(RectTransform), typeof(Image));
             clawImg.transform.SetParent(_resultScreen.transform, false);
-            clawImg.GetComponent<RectTransform>().anchoredPosition = new Vector2(0f, 340f);
-            clawImg.GetComponent<RectTransform>().sizeDelta = new Vector2(250f, 250f);
+            clawImg.GetComponent<RectTransform>().anchoredPosition = new Vector2(0f, 410f);
+            clawImg.GetComponent<RectTransform>().sizeDelta = new Vector2(204f, 204f);
             clawImg.GetComponent<Image>().sprite = ResourceBank.GetSprite("conductor_boss");
 
-            _resultTitleTxt = CreateText(_resultScreen.transform, "专列破局到站", new Vector2(0f, 595f), new Vector2(920f, 106f), 62, new Color(0.95f, 0.16f, 0.18f), TextAnchor.MiddleCenter, true);
-            _resultSubTxt = CreateText(_resultScreen.transform, "", new Vector2(0f, 165f), new Vector2(860f, 70f), 28, new Color(0.88f, 0.9f, 0.94f), TextAnchor.MiddleCenter);
+            var reasonBox = CreatePanel(_resultScreen.transform, "ReasonCard", new Vector2(0f, 224f), new Vector2(880f, 126f), new Color(0.10f, 0.12f, 0.16f, 0.96f));
+            AddOutline(reasonBox, new Color(0.42f, 0.64f, 0.78f, 0.85f), 2.2f);
+            _resultSubTxt = CreateText(reasonBox.transform, "", Vector2.zero, new Vector2(836f, 110f), 25, new Color(0.95f, 0.96f, 0.98f), TextAnchor.MiddleCenter, true);
+            _resultSubTxt.lineSpacing = 1.18f;
 
-            var rewardBox = CreatePanel(_resultScreen.transform, "RewardCard", new Vector2(0f, 38f), new Vector2(820f, 128f), new Color(0.11f, 0.13f, 0.17f, 0.96f));
+            var statsBox = CreatePanel(_resultScreen.transform, "ResultStatsCard", new Vector2(0f, 88f), new Vector2(880f, 80f), new Color(0.08f, 0.11f, 0.14f, 0.95f));
+            AddOutline(statsBox, new Color(0.32f, 0.44f, 0.50f, 0.80f), 1.8f);
+            _resultStatsTxt = CreateText(statsBox.transform, "本局战报：用时 0:00  |  对怪伤害 0  |  生还 0/6人", Vector2.zero, new Vector2(840f, 66f), 24, new Color(0.76f, 0.94f, 1f), TextAnchor.MiddleCenter, true);
+
+            var rewardBox = CreatePanel(_resultScreen.transform, "RewardCard", new Vector2(0f, -46f), new Vector2(880f, 122f), new Color(0.12f, 0.13f, 0.17f, 0.96f));
             AddOutline(rewardBox, new Color(0.92f, 0.72f, 0.28f), 2.5f);
-            _resultRewardTxt = CreateText(rewardBox.transform, "本局结算：+0 幽票", Vector2.zero, new Vector2(780f, 106f), 27, new Color(1f, 0.90f, 0.48f), TextAnchor.MiddleCenter, true);
+            _resultRewardTxt = CreateText(rewardBox.transform, "本局结算：+0 幽票", Vector2.zero, new Vector2(840f, 104f), 26, new Color(1f, 0.90f, 0.48f), TextAnchor.MiddleCenter, true);
 
-            var shopCtaBtn = CreateStyledButton(_resultScreen.transform, "★ 逛 3 号车黑市（已刷新新货！）", new Vector2(0f, -125f), new Vector2(620f, 110f), new Color(0.68f, 0.38f, 0.10f), new Color(1f, 0.96f, 0.78f), 32, () =>
+            var shopCtaBtn = CreateStyledButton(_resultScreen.transform, "★ 逛 3 号车黑市（已刷新新货！）", new Vector2(0f, -206f), new Vector2(640f, 102f), new Color(0.68f, 0.38f, 0.10f), new Color(1f, 0.96f, 0.78f), 31, () =>
             {
                 MultiplayerManager.Instance.LeaveRoom();
                 QuarantineWorldController.Instance?.ClearWorld();
@@ -1926,14 +2419,14 @@ namespace QuarantineTp.UI
             });
             AddOutline(shopCtaBtn.gameObject, new Color(1f, 0.84f, 0.36f), 3f);
 
-            CreateStyledButton(_resultScreen.transform, "继续乘车（再来一局）", new Vector2(0f, -268f), new Vector2(620f, 102f), new Color(0.16f, 0.46f, 0.30f), Color.white, 32, () =>
+            CreateStyledButton(_resultScreen.transform, "继续乘车（再来一局）", new Vector2(0f, -338f), new Vector2(640f, 96f), new Color(0.16f, 0.46f, 0.30f), Color.white, 31, () =>
             {
                 MultiplayerManager.Instance.LeaveRoom();
                 QuarantineWorldController.Instance?.ClearWorld();
                 MultiplayerManager.Instance.StartQuickMatch(_nickname);
             });
 
-            CreateStyledButton(_resultScreen.transform, "返回站台大厅", new Vector2(0f, -402f), new Vector2(620f, 94f), new Color(0.22f, 0.25f, 0.28f), new Color(0.85f, 0.88f, 0.9f), 30, () =>
+            CreateStyledButton(_resultScreen.transform, "返回站台大厅", new Vector2(0f, -462f), new Vector2(640f, 88f), new Color(0.22f, 0.25f, 0.28f), new Color(0.85f, 0.88f, 0.9f), 29, () =>
             {
                 MultiplayerManager.Instance.LeaveRoom();
                 QuarantineWorldController.Instance?.ClearWorld();
@@ -2035,6 +2528,11 @@ namespace QuarantineTp.UI
                     if (_minimapBody != null) _minimapBody.SetActive(!_minimapCollapsed);
                     if (_minimapToggleTxt != null)
                         _minimapToggleTxt.text = _minimapCollapsed ? "列车雷达 [展开]" : "列车雷达 [收起]";
+                    if (_buffDockGo != null)
+                    {
+                        var drt = _buffDockGo.GetComponent<RectTransform>();
+                        drt.anchoredPosition = new Vector2(-436f, _minimapCollapsed ? 514f : 290f);
+                    }
                 }
             );
             AddOutline(toggleBtn.gameObject, new Color(0.32f, 0.48f, 0.54f, 0.85f), 1.4f);
@@ -2074,6 +2572,7 @@ namespace QuarantineTp.UI
                         float ny = Mathf.Clamp01((lp.y / _minimapViewport.sizeDelta.y) + 0.5f);
                         float wx = Mathf.Clamp(nx * mp.MapData.cols, 4.5f, mp.MapData.cols - 4.5f);
                         float wy = Mathf.Clamp(ny * mp.MapData.rows, 4.5f, mp.MapData.rows - 3.5f);
+                        QuarantineWorldController.Instance?.ClearCameraFollow();
                         Camera.main.transform.position = new Vector3(wx, wy, -10f);
                         if (Camera.main.orthographicSize >= 14f) Camera.main.orthographicSize = 6.5f;
                     }
@@ -2526,10 +3025,11 @@ namespace QuarantineTp.UI
                         : new Color(0.24f, 0.05f, 0.07f, 0.92f);
                 }
 
-                // Subtle red border pulse when walking outside and Boss is dangerously close (< 9.5m)
-                bool showDangerBorder = outWalking && dist <= 9.5f;
+                // Crimson border pulse when walking dangerously close (< 9.5m) OR when Boss is attacking MY room door!
+                bool bossAtMyDoor = me.roomId >= 0 && state.tyrant.targetRoomId == me.roomId && dist <= 5.5f;
+                bool showDangerBorder = (outWalking && dist <= 9.5f) || bossAtMyDoor;
                 float borderAlpha = showDangerBorder
-                    ? Mathf.Clamp01((9.5f - dist) / 6.5f) * (0.22f + 0.25f * pulse)
+                    ? (bossAtMyDoor ? (0.30f + 0.32f * pulse) : Mathf.Clamp01((9.5f - dist) / 6.5f) * (0.22f + 0.25f * pulse))
                     : 0f;
                 for (int i = 0; i < 4; i++)
                 {
@@ -2604,6 +3104,198 @@ namespace QuarantineTp.UI
                 }
             }
             if (!showHomeEdge && _homeEdgeRoot != null) _homeEdgeRoot.gameObject.SetActive(false);
+        }
+
+        // ====================================================================
+        // PERSISTENT IN-GAME CARRIED LOADOUT & CHIPS BADGE DOCK
+        // ====================================================================
+        private void BuildBuffDock()
+        {
+            _buffDockGo = CreatePanel(_inGameHudScreen.transform, "BuffDock", new Vector2(-436f, 290f), new Vector2(174f, 146f), new Color(0.05f, 0.08f, 0.11f, 0.90f));
+            AddOutline(_buffDockGo, new Color(0.84f, 0.66f, 0.28f, 0.85f), 1.6f);
+
+            CreateText(_buffDockGo.transform, "携行神装 / 刻印", new Vector2(0f, 58f), new Vector2(166f, 24f), 15, new Color(1f, 0.88f, 0.46f), TextAnchor.MiddleCenter, true);
+
+            var iconsGo = new GameObject("IconsGrid", typeof(RectTransform));
+            iconsGo.transform.SetParent(_buffDockGo.transform, false);
+            var irt = iconsGo.GetComponent<RectTransform>();
+            irt.anchoredPosition = Vector2.zero;
+            irt.sizeDelta = new Vector2(168f, 118f);
+            _buffIconsRoot = iconsGo.transform;
+            _buffDockGo.SetActive(false);
+
+            // Tap-to-inspect Floating Tooltip Card beside the Buff Dock (cleanly below CenterBanner at y=355!)
+            _buffTooltipGo = CreatePanel(_inGameHudScreen.transform, "BuffTooltip", new Vector2(-128f, 226f), new Vector2(416f, 154f), new Color(0.07f, 0.09f, 0.13f, 0.97f));
+            AddOutline(_buffTooltipGo, new Color(0.98f, 0.78f, 0.30f, 0.95f), 2.2f);
+            var tipBtn = _buffTooltipGo.AddComponent<Button>();
+            tipBtn.targetGraphic = _buffTooltipGo.GetComponent<Image>();
+            tipBtn.onClick.AddListener(() => _buffTooltipGo.SetActive(false));
+
+            var tipIcBox = CreatePanel(_buffTooltipGo.transform, "TipIconBox", new Vector2(-152f, 0f), new Vector2(88f, 88f), new Color(0.12f, 0.14f, 0.18f));
+            AddOutline(tipIcBox, new Color(0.85f, 0.68f, 0.30f, 0.85f), 1.6f);
+            var tipIcGo = new GameObject("Icon", typeof(RectTransform), typeof(Image));
+            tipIcGo.transform.SetParent(tipIcBox.transform, false);
+            tipIcGo.GetComponent<RectTransform>().sizeDelta = new Vector2(76f, 76f);
+            _buffTooltipIcon = tipIcGo.GetComponent<Image>();
+            _buffTooltipIcon.preserveAspect = true;
+            _buffTooltipIcon.raycastTarget = false;
+
+            _buffTooltipTitle = CreateText(_buffTooltipGo.transform, "", new Vector2(46f, 48f), new Vector2(292f, 32f), 22, new Color(1f, 0.92f, 0.56f), TextAnchor.MiddleLeft, true);
+            _buffTooltipTag = CreateText(_buffTooltipGo.transform, "", new Vector2(46f, 18f), new Vector2(292f, 26f), 16, new Color(0.42f, 0.98f, 0.66f), TextAnchor.MiddleLeft, true);
+            _buffTooltipDesc = CreateText(_buffTooltipGo.transform, "", new Vector2(46f, -32f), new Vector2(292f, 68f), 17, new Color(0.86f, 0.90f, 0.94f), TextAnchor.UpperLeft);
+            _buffTooltipDesc.lineSpacing = 1.15f;
+            _buffTooltipGo.SetActive(false);
+        }
+
+        private void ShowBuffTooltip(string spriteKey, string title, string statusTag, Color tagCol, string desc)
+        {
+            if (_buffTooltipGo == null) return;
+            _buffTooltipIcon.sprite = ResourceBank.GetSprite(spriteKey);
+            _buffTooltipTitle.text = title;
+            _buffTooltipTag.text = statusTag;
+            _buffTooltipTag.color = tagCol;
+            _buffTooltipDesc.text = desc;
+            var trt = _buffTooltipGo.GetComponent<RectTransform>();
+            trt.anchoredPosition = new Vector2(-128f, _minimapCollapsed ? 514f : 226f);
+            _buffTooltipGo.SetActive(true);
+            _buffTooltipGo.transform.SetAsLastSibling();
+            _buffTooltipTimer = 5.0f;
+        }
+
+        private void SyncBuffDock(StateSyncMsg state, PlayerStateDto me)
+        {
+            if (_buffDockGo == null || _buffIconsRoot == null) return;
+            if (me == null || me.isConductorPlayer || (state.phase != "ROAMING" && state.phase != "HUNTING"))
+            {
+                _buffDockGo.SetActive(false);
+                if (_buffTooltipGo != null) _buffTooltipGo.SetActive(false);
+                return;
+            }
+
+            // Map which bm_* wonders this player currently has built (typeId -> max level)
+            var builtBmLevels = new Dictionary<string, int>();
+            if (me.roomId >= 0 && state.rooms != null && me.roomId < state.rooms.Length)
+            {
+                var myRoom = state.rooms[me.roomId];
+                if (myRoom.structures != null)
+                {
+                    foreach (var st in myRoom.structures)
+                    {
+                        if (st.ownerId == me.id && st.typeId != null && st.typeId.StartsWith("bm_"))
+                        {
+                            if (!builtBmLevels.TryGetValue(st.typeId, out int cur) || st.level > cur)
+                                builtBmLevels[st.typeId] = st.level;
+                        }
+                    }
+                }
+            }
+
+            int pLen = me.passiveItems != null ? me.passiveItems.Length : 0;
+            int cLen = me.chips != null ? me.chips.Length : 0;
+            if (pLen == 0 && cLen == 0)
+            {
+                _buffDockGo.SetActive(false);
+                return;
+            }
+            _buffDockGo.SetActive(true);
+
+            // Build change-detection key so we never churn UI GameObjects per frame
+            var sb = new System.Text.StringBuilder();
+            if (me.passiveItems != null)
+            {
+                for (int i = 0; i < me.passiveItems.Length; i++)
+                {
+                    string pid = me.passiveItems[i];
+                    var sp = MetaSave.GetItem(pid);
+                    int bLvl = (sp != null && !string.IsNullOrEmpty(sp.buildsTypeId) && builtBmLevels.TryGetValue(sp.buildsTypeId, out int lv)) ? lv : 0;
+                    sb.Append(pid).Append(':').Append(bLvl).Append('|');
+                }
+            }
+            if (me.chips != null)
+            {
+                for (int i = 0; i < me.chips.Length; i++)
+                    sb.Append(me.chips[i]).Append(',');
+            }
+            string key = sb.ToString();
+            if (key == _lastBuffDockKey) return;
+            _lastBuffDockKey = key;
+
+            foreach (Transform ch in _buffIconsRoot) Destroy(ch.gameObject);
+
+            int slot = 0;
+            const int maxSlots = 6;
+
+            // 1. Carried Black Market items (buildable wonders + innate carry-ons)
+            if (me.passiveItems != null)
+            {
+                for (int i = 0; i < me.passiveItems.Length && slot < maxSlots; i++)
+                {
+                    var sp = MetaSave.GetItem(me.passiveItems[i]);
+                    if (sp == null) continue;
+                    bool isBuildable = !string.IsNullOrEmpty(sp.buildsTypeId);
+                    int builtLvl = (isBuildable && builtBmLevels.TryGetValue(sp.buildsTypeId, out int lv)) ? lv : 0;
+
+                    string cornerTxt = isBuildable ? (builtLvl > 0 ? $"L{builtLvl}" : "造") : "效";
+                    Color cornerBg = isBuildable
+                        ? (builtLvl > 0 ? new Color(0.14f, 0.58f, 0.34f, 0.98f) : new Color(0.80f, 0.52f, 0.10f, 0.98f))
+                        : new Color(0.14f, 0.44f, 0.62f, 0.96f);
+                    string tipTag = isBuildable
+                        ? (builtLvl > 0 ? $"[包厢已建成 Lv.{builtLvl} · 点建筑可继续升级]" : "[今日黑市限定 · 点包厢地板+→今日黑市建造]")
+                        : "[随身黑市神装 · 本局已生效]";
+                    Color tipTagCol = isBuildable
+                        ? (builtLvl > 0 ? new Color(0.42f, 0.98f, 0.66f) : new Color(1f, 0.84f, 0.32f))
+                        : new Color(0.46f, 0.88f, 1f);
+
+                    CreateBuffDockTile(slot, sp.iconKey, sp.rarityColor, cornerTxt, cornerBg, sp.name, tipTag, tipTagCol, sp.desc);
+                    slot++;
+                }
+            }
+
+            // 2. Picked 3-Choice Ticket Chips
+            if (me.chips != null)
+            {
+                for (int i = 0; i < me.chips.Length && slot < maxSlots; i++)
+                {
+                    var chip = GameCatalogClient.GetChip(me.chips[i]);
+                    if (chip == null) continue;
+                    Color rCol = chip.rarity == "gold"
+                        ? new Color(1f, 0.78f, 0.24f)
+                        : (chip.rarity == "purple" ? new Color(0.76f, 0.44f, 0.96f) : new Color(0.32f, 0.78f, 0.98f));
+                    CreateBuffDockTile(slot, chip.chipId, rCol, "印", new Color(0.44f, 0.22f, 0.64f, 0.96f), chip.name, "[车票刻印 · 本局永久生效]", rCol, chip.desc.Replace("\n", " "));
+                    slot++;
+                }
+            }
+        }
+
+        private void CreateBuffDockTile(int slot, string spriteKey, Color borderCol, string badgeTxt, Color badgeBg, string title, string tipTag, Color tipTagCol, string desc)
+        {
+            int col = slot % 3;
+            int row = slot / 3;
+            Vector2 pos = new Vector2(-54f + col * 54f, 16f - row * 54f);
+
+            var tile = CreatePanel(_buffIconsRoot, $"Buff_{slot}", pos, new Vector2(48f, 48f), new Color(0.11f, 0.14f, 0.18f, 0.96f));
+            AddOutline(tile, borderCol, 1.8f);
+
+            var btn = tile.AddComponent<Button>();
+            btn.targetGraphic = tile.GetComponent<Image>();
+            btn.onClick.AddListener(() =>
+            {
+                AudioController.Instance?.PlaySfx("sfx_upgrade", 0.28f);
+                ShowBuffTooltip(spriteKey, title, tipTag, tipTagCol, desc);
+            });
+
+            var icGo = new GameObject("Ic", typeof(RectTransform), typeof(Image));
+            icGo.transform.SetParent(tile.transform, false);
+            icGo.GetComponent<RectTransform>().sizeDelta = new Vector2(38f, 38f);
+            var icImg = icGo.GetComponent<Image>();
+            icImg.sprite = ResourceBank.GetSprite(spriteKey);
+            icImg.preserveAspect = true;
+            icImg.raycastTarget = false;
+
+            var bGo = CreatePanel(tile.transform, "Tag", new Vector2(15f, -15f), new Vector2(22f, 18f), badgeBg);
+            bGo.GetComponent<Image>().raycastTarget = false;
+            var bt = CreateText(bGo.transform, badgeTxt, Vector2.zero, new Vector2(22f, 18f), 11, Color.white, TextAnchor.MiddleCenter, true);
+            bt.raycastTarget = false;
         }
 
         private void StretchFull(RectTransform rt)

@@ -385,11 +385,26 @@ export function buildQuarantineMap(): QuarantineMapData {
       { x: 19.5, y: 33.2 },
     ],
     lootSpawnPoints: [
-      { x: 1.0, y: 15.8, stationOnly: true },
-      { x: 4.5, y: 15.8, stationOnly: true },
-      { x: 14.0, y: 15.5, stationOnly: false }, // Midnight Dining Car Vending Machine
-      { x: 22.8, y: 15.8, stationOnly: false }, // Right Pantry Supply Crate
-      { x: 14.0, y: 26.5, stationOnly: false }, // Carriage 1 First-Class Corridor Crate
+      // Station Platform & Airlock Vestibule (only during STATION stop!)
+      { x: 1.0, y: 14.8, stationOnly: true },
+      { x: 1.0, y: 16.8, stationOnly: true },
+      { x: 4.8, y: 15.8, stationOnly: true },
+      // Carriage 2 Dining Hall, Pantry & Aisles (never under spawn 14,16 or doorways!)
+      { x: 11.2, y: 15.8, stationOnly: false },
+      { x: 16.8, y: 15.8, stationOnly: false },
+      { x: 22.8, y: 15.8, stationOnly: false },
+      { x: 13.5, y: 24.5, stationOnly: false },
+      { x: 9.0, y: 18.8, stationOnly: false },
+      // Carriage 1 First-Class & Locomotive Fore-Corridor
+      { x: 11.2, y: 26.5, stationOnly: false },
+      { x: 16.8, y: 26.5, stationOnly: false },
+      { x: 10.5, y: 33.5, stationOnly: false },
+      { x: 17.5, y: 33.5, stationOnly: false },
+      // Carriage 3 Tail Baggage & Lower Aisles
+      { x: 11.0, y: 6.8, stationOnly: false },
+      { x: 17.0, y: 6.8, stationOnly: false },
+      { x: 9.0, y: 11.5, stationOnly: false },
+      { x: 19.0, y: 11.5, stationOnly: false },
     ],
     bulkheads,
     headBrakePos: { x: 14.0, y: 35.0 },

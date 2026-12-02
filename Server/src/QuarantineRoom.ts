@@ -37,6 +37,7 @@ export interface StructureRuntime {
   ownerId: string;
   stunTimer: number;
   fireCd: number;
+  altarCd?: number;
 }
 
 export interface BedRuntime {
@@ -69,9 +70,11 @@ export interface LootCrateRuntime {
   x: number;
   y: number;
   kind: "ticket_chest" | "vending" | "pass_box";
+  stationOnly: boolean;
   active: boolean;
   searched: boolean;
   searchPct: number;
+  searchedAge: number;
 }
 
 export interface GroundDropRuntime {
@@ -133,6 +136,9 @@ export interface PlayerRuntime {
   passiveItems: string[];
   lockpickTimer: number;
   freePaperBagUsed: boolean;
+  damageDealt: number;
+  cratesOpened: number;
+  deathReason: string;
 
   // Bot AI
   botTargetRoomId: number;
@@ -184,9 +190,13 @@ export class QuarantineRoom {
   public readonly brakeRequiredSec = 10;
   public conductorPlayerId = "";
 
-  public countdownSec = 22;
+  public countdownSec = 14;
   public matchElapsedSec = 0;
+  public readonly matchDurationSec = 210; // 3分30秒高能紧凑爽局
   public winner: "" | "SURVIVORS" | "TYRANT" = "";
+  public endKind = "";
+  public endTitle = "";
+  public endReason = "";
 
   public readonly map: QuarantineMapData;
   public readonly rooms: RoomRuntime[] = [];
@@ -195,6 +205,7 @@ export class QuarantineRoom {
   public readonly groundDrops: GroundDropRuntime[] = [];
   public readonly bulkheads: BulkheadRuntime[] = [];
   public readonly tyrant: TyrantRuntime;
+  public decoyBeacon: { x: number; y: number; timer: number } | null = null;
 
   private tickHandle: NodeJS.Timeout;
   private econAccumSec = 0;
@@ -202,6 +213,8 @@ export class QuarantineRoom {
   private botSeq = 1;
   private lootSeq = 1;
   private dropSeq = 1;
+  private lastCrateCoordKeys = new Set<string>();
+  private midTunnelSpawnTimer = 0;
   private onEmptyDispose: (room: QuarantineRoom) => void;
 
   constructor(
@@ -256,7 +269,8 @@ export class QuarantineRoom {
       });
     }
 
-    this.spawnStationAndCarLoot(true);
+    // No pre-spawned crates or ground items before match starts!
+    // Crates spawn randomly across carriages during TUNNEL & STATION phases.
 
     this.tyrant = {
       level: 1,
@@ -353,8 +367,8 @@ export class QuarantineRoom {
       }
     }
 
-    const startGold = passiveItems.includes("pas_double_ticket") ? 45 : 0;
-    const startPower = passiveItems.includes("pas_spirit_bell") ? 18 : 0;
+    const startGold = passiveItems.includes("pas_double_ticket") ? 50 : 0;
+    const startPower = passiveItems.includes("pas_spirit_bell") ? 12 : 0;
 
     const p: PlayerRuntime = {
       id: playerId,
@@ -391,6 +405,9 @@ export class QuarantineRoom {
       passiveItems,
       lockpickTimer: 0,
       freePaperBagUsed: false,
+      damageDealt: 0,
+      cratesOpened: 0,
+      deathReason: "",
       botTargetRoomId: -1,
       botTargetBedIdx: 0,
       botPath: [],
@@ -759,7 +776,7 @@ export class QuarantineRoom {
           this.broadcastFx("door_slam", bh.switchX, bh.row + 0.5, 0, "");
         }
         if (msgParts.length > 0) {
-          this.broadcastBanner(`✦ [${p.name}] ${msgParts.join("，")}！`);
+          this.broadcastBanner(`★ [${p.name}] ${msgParts.join("，")}！`);
         } else {
           this.sendToastTo(p, `风挡闸门冷却中(${Math.ceil(bh.cooldown)}s)`);
         }
@@ -772,7 +789,12 @@ export class QuarantineRoom {
       this.brakeHoldSec = Math.min(this.brakeRequiredSec, this.brakeHoldSec + 2.5);
       this.broadcastFx("res_pop", this.map.headBrakePos.x, this.map.headBrakePos.y, Math.round((this.brakeHoldSec / this.brakeRequiredSec) * 100), "power");
       if (this.brakeHoldSec >= this.brakeRequiredSec) {
-        this.endMatch("SURVIVORS", "【车头】紧急制动拉下！无限列车成功靠岸，全员破局下车！");
+        this.endMatch(
+          "SURVIVORS",
+          "BRAKE_ESCAPED",
+          "车头拉闸 · 提前下车大胜！",
+          `【${p.name}】冲入1号车头拉满紧急制动阀，强行停靠黎明终点站！`
+        );
       } else {
         this.broadcastBanner(`【车头】[${p.name}] 正在拉动车头紧急制动阀 (${Math.round((this.brakeHoldSec / this.brakeRequiredSec) * 100)}%)！`);
       }
@@ -798,6 +820,7 @@ export class QuarantineRoom {
       // Reverse-fleece stun & true damage on Conductor!
       const shockDmg = Math.max(120, Math.round(this.tyrant.maxHp * 0.06));
       this.tyrant.hp = Math.max(1, this.tyrant.hp - shockDmg);
+      p.damageDealt += shockDmg;
       this.tyrant.slowTimer = Math.max(this.tyrant.slowTimer, 3.0);
       this.broadcastFx("res_pop", p.x, p.y, bonusGold, "gold");
       this.broadcastBanner(`★ [${p.name}] 亮出假乘务证逆转守则！反薅乘务长 +${bonusGold}币 +${bonusPower}电！`);
@@ -844,7 +867,7 @@ export class QuarantineRoom {
       const len = Math.max(0.1, Math.hypot(dx, dy));
       this.tryMoveEntity(this.tyrant, this.tyrant.x + (dx / len) * 4.0, this.tyrant.y + (dy / len) * 4.0, true);
       this.tyrant.slowTimer = Math.max(this.tyrant.slowTimer, 3.5);
-      this.broadcastFx("tyrant_roar", this.tyrant.x, this.tyrant.y, 0, "");
+      this.broadcastFx("brake_wave", this.tyrant.x, this.tyrant.y, 35, "");
       this.broadcastBanner(`★ [${p.name}] 拉响黑市【紧急制动拉环】！乘务长被震退定身3.5秒！`);
       return;
     }
@@ -858,7 +881,7 @@ export class QuarantineRoom {
       entry.charges--;
       room.doorHp = Math.min(room.doorMaxHp, room.doorHp + Math.round(room.doorMaxHp * 0.45));
       room.shieldTimer = Math.max(room.shieldTimer, 5.0);
-      this.broadcastFx("door_slam", room.doorCol + 0.5, room.doorRow + 0.5, 0, "");
+      this.broadcastFx("cinnabar_shield", room.doorCol + 0.5, room.doorRow + 0.5, 45, `${room.roomId}`);
       this.broadcastBanner(`★ [${p.name}] 撒出【镇魂朱砂包】！【${room.name}】门血+45%并获5秒护盾！`);
       return;
     }
@@ -869,11 +892,38 @@ export class QuarantineRoom {
         return;
       }
       entry.charges--;
+      // Place visible glowing decoy lantern on a nearby corridor tile so player sees it & watches Boss get lured!
+      let lx = p.x;
+      let ly = p.y;
+      if (p.roomId >= 0 && this.map.rooms[p.roomId]) {
+        const rd = this.map.rooms[p.roomId];
+        const baseCol = rd.outsideCol + 0.5;
+        const baseRow = rd.outsideRow + 0.5;
+        const offsets = [
+          [0, -3],
+          [0, 3],
+          [0, -2],
+          [0, 2],
+          [0, 0],
+        ];
+        lx = baseCol;
+        ly = baseRow;
+        for (const [ox, oy] of offsets) {
+          const tx = baseCol + ox;
+          const ty = baseRow + oy;
+          if (this.isWalkable(tx, ty, false) && this.getCurrentTileRoomId(tx, ty) < 0) {
+            lx = tx;
+            ly = ty;
+            break;
+          }
+        }
+      }
+      this.decoyBeacon = { x: lx, y: ly, timer: 9.0 };
       this.tyrant.decoyLureTimer = Math.max(this.tyrant.decoyLureTimer, 9.0);
       this.tyrant.targetRoomId = -1;
       this.tyrant.path = [];
-      this.broadcastFx("tyrant_roar", p.x, p.y, 0, "");
-      this.broadcastBanner(`★ [${p.name}] 抛出【幽蓝诱饵灯】！乘务长被鬼火引回尾车9秒！`);
+      this.broadcastFx("decoy_drop", lx, ly, 9, "");
+      this.broadcastBanner(`★ [${p.name}] 抛出【幽蓝诱饵灯】！鬼火灯在过道亮起并诱敌9秒！`);
       return;
     }
 
@@ -881,7 +931,7 @@ export class QuarantineRoom {
       entry.charges--;
       p.lockpickTimer = Math.max(p.lockpickTimer, 18.0);
       p.gold += 35;
-      this.broadcastFx("res_pop", p.x, p.y, 35, "gold");
+      this.broadcastFx("lockpick_buff", p.x, p.y, 35, "");
       this.sendToastTo(p, "启用【黑市撬锁器】：+35币，18秒内搜刮宝箱与破译电箱速度翻倍！");
       return;
     }
@@ -904,7 +954,7 @@ export class QuarantineRoom {
       entry.charges--;
       bestBh.closedTimer = 10.0;
       bestBh.cooldown = 16.0;
-      this.broadcastFx("door_slam", bestBh.switchX, bestBh.row + 0.5, 0, "");
+      this.broadcastFx("gate_shock", bestBh.switchX, bestBh.row + 0.5, 10, "");
       this.broadcastBanner(`★ [${p.name}] 使用【备用风挡密钥】远程落下风挡气密闸门封路10秒！`);
     }
   }
@@ -927,7 +977,7 @@ export class QuarantineRoom {
           }
         });
       }
-      this.broadcastBanner("✦ 乘务长释放【断电咆哮】！周围包厢武器瘫痪3秒！");
+      this.broadcastBanner("★ 乘务长释放【断电咆哮】！周围包厢武器瘫痪3秒！");
       this.broadcastFx("tyrant_roar", t.x, t.y, 0, "");
     } else if (skillIdx === 3 && t.skill3Cd <= 0) {
       const occ = this.rooms.filter((r) => !r.doorBroken && r.beds.some((b) => b.occupantId !== ""));
@@ -982,21 +1032,103 @@ export class QuarantineRoom {
     }
   }
 
-  private spawnStationAndCarLoot(includeStation: boolean) {
+  private shuffleArray<T>(arr: T[]): T[] {
+    const out = arr.slice();
+    for (let i = out.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      const tmp = out[i];
+      out[i] = out[j];
+      out[j] = tmp;
+    }
+    return out;
+  }
+
+  private spawnRandomizedStationLoot() {
     this.lootCrates.length = 0;
-    const kinds: Array<"ticket_chest" | "vending" | "pass_box"> = ["ticket_chest", "pass_box", "vending"];
-    for (let i = 0; i < this.map.lootSpawnPoints.length; i++) {
-      const sp = this.map.lootSpawnPoints[i];
-      if (sp.stationOnly && !includeStation) continue;
+
+    const stationPool = this.shuffleArray(this.map.lootSpawnPoints.filter((s) => s.stationOnly));
+    const carPoolAll = this.map.lootSpawnPoints.filter((s) => !s.stationOnly);
+    // Prefer spots NOT used in the previous station stop so crates genuinely rotate around the train!
+    const freshCar = this.shuffleArray(carPoolAll.filter((s) => !this.lastCrateCoordKeys.has(`${s.x},${s.y}`)));
+    const prevCar = this.shuffleArray(carPoolAll.filter((s) => this.lastCrateCoordKeys.has(`${s.x},${s.y}`)));
+    const carPool = [...freshCar, ...prevCar];
+
+    const picked: Array<{ x: number; y: number; stationOnly: boolean }> = [];
+
+    // 1~2 random Station Platform crates
+    const stationCount = Math.random() < 0.55 ? 2 : 1;
+    for (const sp of stationPool) {
+      if (picked.length >= stationCount) break;
+      picked.push(sp);
+    }
+
+    // 4 random Carriage interior crates spread cleanly across 1车/2车/3车 (>= 4.0 tiles apart)
+    const targetInterior = 4;
+    let interiorAdded = 0;
+    for (const sp of carPool) {
+      if (interiorAdded >= targetInterior) break;
+      const tooClose = picked.some((p) => Math.hypot(p.x - sp.x, p.y - sp.y) < 4.0);
+      if (tooClose) continue;
+      picked.push(sp);
+      interiorAdded++;
+    }
+
+    const kindDeck = this.shuffleArray<Array<"ticket_chest" | "vending" | "pass_box">[number]>([
+      "pass_box",
+      "ticket_chest",
+      "vending",
+      "ticket_chest",
+      "pass_box",
+      "vending",
+    ]);
+
+    this.lastCrateCoordKeys.clear();
+    for (let i = 0; i < picked.length; i++) {
+      const sp = picked[i];
+      if (!sp.stationOnly) this.lastCrateCoordKeys.add(`${sp.x},${sp.y}`);
       this.lootCrates.push({
         id: `loot_${this.lootSeq++}`,
         x: sp.x,
         y: sp.y,
-        kind: kinds[i % kinds.length],
+        kind: kindDeck[i % kindDeck.length],
+        stationOnly: sp.stationOnly,
         active: true,
         searched: false,
         searchPct: 0,
+        searchedAge: 0,
       });
+    }
+  }
+
+  private spawnMidTunnelSurpriseLoot() {
+    const activeInterior = this.lootCrates.filter((c) => !c.searched && !c.stationOnly);
+    const toSpawn = Math.max(0, 2 - activeInterior.length);
+    if (toSpawn <= 0) return;
+
+    const carPool = this.shuffleArray(this.map.lootSpawnPoints.filter((s) => !s.stationOnly));
+    const kinds: Array<"ticket_chest" | "vending" | "pass_box"> = ["ticket_chest", "pass_box", "vending"];
+    let spawned = 0;
+    for (const sp of carPool) {
+      if (spawned >= toSpawn) break;
+      const nearExisting = this.lootCrates.some((c) => Math.hypot(c.x - sp.x, c.y - sp.y) < 4.2);
+      const nearBoss = Math.hypot(this.tyrant.x - sp.x, this.tyrant.y - sp.y) < 3.5;
+      if (nearExisting || nearBoss) continue;
+      this.lootCrates.push({
+        id: `loot_${this.lootSeq++}`,
+        x: sp.x,
+        y: sp.y,
+        kind: kinds[Math.floor(Math.random() * kinds.length)],
+        stationOnly: false,
+        active: true,
+        searched: false,
+        searchPct: 0,
+        searchedAge: 0,
+      });
+      this.lastCrateCoordKeys.add(`${sp.x},${sp.y}`);
+      spawned++;
+    }
+    if (spawned > 0) {
+      this.broadcastBanner("★ 车厢过道随机刷出了神秘补给箱！（左上雷达黄点可见）");
     }
   }
 
@@ -1093,15 +1225,24 @@ export class QuarantineRoom {
       (p) => p.alive && !p.inBed && !p.isConductorPlayer && !p.isBot
     );
 
-    // 1. Proximity Auto-Progress Ring on Loot Crates (1.3s smooth radial fill!)
-    for (const c of this.lootCrates) {
-      if (!c.active || c.searched) continue;
+    // 1. Proximity Auto-Progress Ring on Loot Crates (only during HUNTING, auto-despawn opened boxes after 3.5s!)
+    for (let i = this.lootCrates.length - 1; i >= 0; i--) {
+      const c = this.lootCrates[i];
+      if (c.searched) {
+        c.searchedAge += dt;
+        if (c.searchedAge >= 3.5) {
+          this.lootCrates.splice(i, 1);
+        }
+        continue;
+      }
+      if (!c.active || this.phase !== "HUNTING") continue;
       const searcher = walkers.find((p) => Math.hypot(c.x - p.x, c.y - p.y) <= 1.85);
       if (searcher) {
         const lpMul = searcher.lockpickTimer > 0 ? 2.2 : 1.0;
         const spd = (searcher.roleId === "scavenger" ? 95 : 75) * lpMul;
         c.searchPct = Math.min(100, c.searchPct + spd * dt);
         if (c.searchPct >= 100) {
+          searcher.cratesOpened += 1;
           this.completeCrateSearchAndPopDrops(c, searcher);
         }
       } else if (c.searchPct > 0) {
@@ -1221,6 +1362,9 @@ export class QuarantineRoom {
         passiveItems: [],
         lockpickTimer: 0,
         freePaperBagUsed: false,
+        damageDealt: 0,
+        cratesOpened: 0,
+        deathReason: "",
         botTargetRoomId: -1,
         botTargetBedIdx: 0,
         botPath: [],
@@ -1232,9 +1376,14 @@ export class QuarantineRoom {
 
   private startRoamingPhase() {
     this.phase = "ROAMING";
-    this.trainCycle = "STATION";
-    this.stationOpen = true;
-    this.countdownSec = 22;
+    this.trainCycle = "TUNNEL";
+    this.stationOpen = false;
+    this.countdownSec = 14;
+    this.lootCrates.length = 0;
+    this.groundDrops.length = 0;
+    this.lastCrateCoordKeys.clear();
+    this.midTunnelSpawnTimer = 0;
+    this.decoyBeacon = null;
 
     // Position human Conductor inside Tail Red-Mist Vestibule!
     if (this.conductorPlayerId) {
@@ -1246,8 +1395,28 @@ export class QuarantineRoom {
     }
 
     this.assignInitialBotRooms();
-    this.broadcastBanner("【发车】列车即将驶入红雾禁区！请在22秒内进入卧铺包厢锁门！");
+    this.broadcastBanner("【发车倒计时】14秒后驶入红雾！快找空包厢锁门上床发育！");
     this.broadcastState();
+
+    // Immediate visible match-start feedback for carried Black Market passives & unlocked wonders!
+    this.players.forEach((p) => {
+      if (p.isBot || p.isConductorPlayer) return;
+      if (p.passiveItems.includes("pas_double_ticket")) {
+        this.broadcastFx("shop_buff_pop", p.x, p.y, 50, "pas_double_ticket");
+      }
+      if (p.passiveItems.includes("pas_watch")) {
+        this.broadcastFx("shop_buff_pop", p.x, p.y, 18, "pas_watch");
+      }
+      const unlockedBmNames: string[] = [];
+      for (const def of Object.values(BUILDING_DEFS)) {
+        if (def.category === "blackmarket" && def.requiresPassiveItem && p.passiveItems.includes(def.requiresPassiveItem)) {
+          unlockedBmNames.push(def.name);
+        }
+      }
+      if (unlockedBmNames.length > 0) {
+        this.sendToastTo(p, `黑市限定建筑已解锁：${unlockedBmNames.join("、")}（进包厢点地板[+]→今日黑市建造！）`);
+      }
+    });
   }
 
   private assignInitialBotRooms() {
@@ -1285,8 +1454,15 @@ export class QuarantineRoom {
   private enterTunnelPhase() {
     this.trainCycle = "TUNNEL";
     this.stationOpen = false;
-    this.cycleTimer = 46;
+    this.cycleTimer = 38;
     this.waveIndex += 1;
+    // Despawn Station Platform crates & opened boxes; schedule a mid-Tunnel random surprise drop!
+    for (let i = this.lootCrates.length - 1; i >= 0; i--) {
+      if (this.lootCrates[i].stationOnly || this.lootCrates[i].searched) {
+        this.lootCrates.splice(i, 1);
+      }
+    }
+    this.midTunnelSpawnTimer = 13 + Math.random() * 6;
 
     // Sweep anyone still standing outside on the platform (x < 2.2) back into the vestibule with a warning!
     this.players.forEach((p) => {
@@ -1301,14 +1477,14 @@ export class QuarantineRoom {
     const rule = TRAIN_RULES[(this.waveIndex - 1) % TRAIN_RULES.length];
     this.activeRuleId = rule.ruleId;
     this.activeRuleText = rule.broadcastText;
-    this.broadcastBanner(`【隧道】驶入红雾隧道！${rule.broadcastText}`);
+    this.broadcastBanner(`【红雾查票 · 别出门】乘务长出笼！躺床锁门造炮台防御！`);
     this.broadcastFx("tyrant_roar", this.tyrant.x, this.tyrant.y, 0, "");
   }
 
   private enterStationPhase() {
     this.trainCycle = "STATION";
     this.stationOpen = true;
-    this.cycleTimer = 30;
+    this.cycleTimer = 18;
     this.activeRuleId = "";
     this.activeRuleText = "";
     this.stationName = STATION_NAMES[this.waveIndex % STATION_NAMES.length];
@@ -1329,10 +1505,11 @@ export class QuarantineRoom {
       this.headCabOpen
     );
 
-    this.spawnStationAndCarLoot(true);
+    this.midTunnelSpawnTimer = 0;
+    this.spawnRandomizedStationLoot();
     this.offerChipChoicesToSurvivors();
 
-    this.broadcastBanner(`【靠站】停靠【${this.stationName}】30秒！乘务长退回尾车，快下铺搜刮并选词条！`);
+    this.broadcastBanner(`【安全靠站 · 18秒】各节车厢随机刷新补给箱！快点右下[下铺搜刮]开箱/破电箱！`);
   }
 
   private tick(dt: number) {
@@ -1350,22 +1527,31 @@ export class QuarantineRoom {
       return;
     }
 
-    // Update Bulkhead timers
+    // Update Bulkhead timers & Decoy Beacon
     for (const bh of this.bulkheads) {
       if (bh.closedTimer > 0) bh.closedTimer = Math.max(0, bh.closedTimer - dt);
       if (bh.cooldown > 0) bh.cooldown = Math.max(0, bh.cooldown - dt);
     }
+    if (this.decoyBeacon) {
+      this.decoyBeacon.timer -= dt;
+      if (this.decoyBeacon.timer <= 0) this.decoyBeacon = null;
+    }
 
     if (this.phase === "ROAMING") {
+      // Fast-forward boring waiting once all human passengers are tucked safely into bed!
+      const humanPassengers = Array.from(this.players.values()).filter((p) => !p.isBot && !p.isConductorPlayer && p.alive);
+      if (humanPassengers.length > 0 && humanPassengers.every((p) => p.inBed) && this.countdownSec > 3.2) {
+        this.countdownSec = 3.2;
+      }
+
       const prevCeil = Math.ceil(this.countdownSec);
       this.countdownSec = Math.max(0, this.countdownSec - dt);
       const currCeil = Math.ceil(this.countdownSec);
-      if (currCeil <= 10 && currCeil > 0 && currCeil < prevCeil) {
+      if (currCeil <= 6 && currCeil > 0 && currCeil < prevCeil) {
         this.broadcastFx("countdown_beep", 0, 0, currCeil, "");
       }
 
       this.updateBotRoaming(dt);
-      this.updateProximitySearchAndDrops(dt);
       this.updateEconomyAndStructures(dt);
 
       if (this.countdownSec <= 0) {
@@ -1379,10 +1565,20 @@ export class QuarantineRoom {
 
     // Phase === "HUNTING"
     this.matchElapsedSec += dt;
+    if (this.trainCycle === "TUNNEL" && this.midTunnelSpawnTimer > 0) {
+      this.midTunnelSpawnTimer -= dt;
+      if (this.midTunnelSpawnTimer <= 0) {
+        this.spawnMidTunnelSurpriseLoot();
+      }
+    }
+    const prevCycleCeil = Math.ceil(this.cycleTimer);
     this.cycleTimer -= dt;
-    if (this.trainCycle === "STATION" && Math.ceil(this.cycleTimer) === 8 && Math.ceil(this.cycleTimer + dt) === 9) {
-      this.broadcastBanner("◆汽笛长鸣：还有8秒发车入隧，请外出乘客立即返回卧铺锁门！");
-      this.broadcastFx("countdown_beep", 0, 0, 8, "");
+    const currCycleCeil = Math.ceil(this.cycleTimer);
+    if (this.trainCycle === "STATION" && currCycleCeil <= 6 && currCycleCeil > 0 && currCycleCeil < prevCycleCeil) {
+      if (currCycleCeil === 6) {
+        this.broadcastBanner("[警报] 汽笛拉响！6秒后发车进红雾，在外乘客快跑回包厢锁门！");
+      }
+      this.broadcastFx("countdown_beep", 0, 0, currCycleCeil, "");
     }
     if (this.cycleTimer <= 0) {
       if (this.trainCycle === "TUNNEL") this.enterStationPhase();
@@ -1397,7 +1593,12 @@ export class QuarantineRoom {
       if (holder) {
         this.brakeHoldSec = Math.min(this.brakeRequiredSec, this.brakeHoldSec + dt * 1.4);
         if (this.brakeHoldSec >= this.brakeRequiredSec) {
-          this.endMatch("SURVIVORS", "【车头】紧急制动阀到底！无限列车停靠黎明终点站，全员成功下车！");
+          this.endMatch(
+            "SURVIVORS",
+            "BRAKE_ESCAPED",
+            "车头拉闸 · 提前下车大胜！",
+            `【${holder.name}】冲入1号车头拉满紧急制动阀，强行停靠黎明终点站！`
+          );
           return;
         }
       }
@@ -1413,9 +1614,14 @@ export class QuarantineRoom {
       this.updateTyrantAI(dt);
     }
 
-    // Final Dawn Terminal Arrival at 5m00s (300s)
-    if (this.matchElapsedSec >= 300 && (this.phase as string) !== "ENDED") {
-      this.endMatch("SURVIVORS", "★黎明终点站抵达！存活乘客成功熬过无限专列！");
+    // Final Dawn Terminal Arrival at 3m30s (210s)
+    if (this.matchElapsedSec >= this.matchDurationSec && (this.phase as string) !== "ENDED") {
+      this.endMatch(
+        "SURVIVORS",
+        "DAWN_SURVIVED",
+        "抵达黎明终点站 · 生还获胜！",
+        "你们成功熬过 3分30秒 红雾死循环，专列安全抵达黎明站点！"
+      );
     }
 
     this.broadcastState();
@@ -1463,6 +1669,9 @@ export class QuarantineRoom {
         passiveItems: [],
         lockpickTimer: 0,
         freePaperBagUsed: false,
+        damageDealt: 0,
+        cratesOpened: 0,
+        deathReason: "",
         botTargetRoomId: -1,
         botTargetBedIdx: 0,
         botPath: [],
@@ -1567,6 +1776,7 @@ export class QuarantineRoom {
 
       r.structures.forEach((s) => {
         if (s.stunTimer > 0) s.stunTimer = Math.max(0, s.stunTimer - dt);
+        if (s.altarCd && s.altarCd > 0) s.altarCd = Math.max(0, s.altarCd - dt);
         if (s.typeId === "repair_bench" && s.stunTimer <= 0) {
           const def = BUILDING_DEFS.repair_bench.levels[Math.min(1, s.level - 1)];
           r.doorHp = Math.min(r.doorMaxHp, r.doorHp + r.doorMaxHp * (def.repairPctPerSec || 0.025) * dt);
@@ -1584,6 +1794,18 @@ export class QuarantineRoom {
         const activeSleepers = r.beds.filter((b) => b.occupantId !== "" && this.players.get(b.occupantId)?.alive).length;
         const dualSyncBonus = rd.traitId === "DUAL_SYNC" && activeSleepers >= 2 ? 0.25 : 0;
 
+        // Compute room-wide auras from built Black Market Wonders (bm_gold_clock & bm_spirit_bell)
+        let roomBedGoldAura = 0;
+        let roomPowerAura = 0;
+        r.structures.forEach((s) => {
+          if (s.stunTimer > 0) return;
+          const cat = BUILDING_DEFS[s.typeId];
+          if (!cat) return;
+          const lvl = cat.levels[Math.min(cat.levels.length - 1, s.level - 1)];
+          if (lvl.bedGoldAuraPct) roomBedGoldAura += lvl.bedGoldAuraPct;
+          if (lvl.powerAuraPct) roomPowerAura += lvl.powerAuraPct;
+        });
+
         for (const b of r.beds) {
           if (!b.occupantId) continue;
           const p = this.players.get(b.occupantId);
@@ -1592,8 +1814,8 @@ export class QuarantineRoom {
           let goldMul =
             1.0 +
             dualSyncBonus +
-            (p.chips.includes("chip_bed_boost") ? 0.35 : 0) +
-            (p.passiveItems.includes("pas_gold_watch") ? 0.22 : 0);
+            roomBedGoldAura +
+            (p.chips.includes("chip_bed_boost") ? 0.35 : 0);
           const addG = Math.max(1, Math.round((bedDef.goldPerSec || 2) * goldMul));
           p.gold += addG;
           this.broadcastFx("res_pop", b.col + 0.5, b.row + 0.5, addG, "gold");
@@ -1614,8 +1836,9 @@ export class QuarantineRoom {
           const lvl = cat.levels[Math.min(cat.levels.length - 1, s.level - 1)];
           if (lvl.powerPerSec && lvl.powerPerSec > 0) {
             const pMul =
-              (owner.chips.includes("chip_power_surge") ? 1.45 : 1.0) +
-              (owner.passiveItems.includes("pas_spirit_bell") ? 0.25 : 0);
+              1.0 +
+              (owner.chips.includes("chip_power_surge") ? 0.45 : 0) +
+              (s.typeId === "bm_spirit_bell" ? 0 : roomPowerAura);
             const addP = Math.max(1, Math.round(lvl.powerPerSec * pMul));
             owner.power += addP;
             this.broadcastFx("res_pop", s.col + 0.5, s.row + 0.5, addP, "power");
@@ -1655,7 +1878,7 @@ export class QuarantineRoom {
 
       r.structures.forEach((s) => {
         if (s.stunTimer > 0) return;
-        if (s.typeId !== "sentry_gun" && s.typeId !== "steam_valve" && s.typeId !== "eye_drone") return;
+        if (s.typeId !== "sentry_gun" && s.typeId !== "steam_valve" && s.typeId !== "eye_drone" && s.typeId !== "bm_flare_cannon") return;
 
         const cat = BUILDING_DEFS[s.typeId];
         const def = cat.levels[Math.min(cat.levels.length - 1, s.level - 1)];
@@ -1670,14 +1893,17 @@ export class QuarantineRoom {
         if (dist <= (def.range || 4.6) + roomRangeBonus) {
           s.fireCd = def.fireInterval || 0.8;
           let dmgMul = 1.0 + (owner?.roleId === "guard" ? 0.2 : 0) + (owner?.chips.includes("chip_vip_pass") ? 0.35 : 0);
-          if (owner?.passiveItems.includes("pas_flare_gun") && this.tyrant.hp < this.tyrant.maxHp * 0.45) {
-            dmgMul += 0.35;
+          let isExecuteCrit = false;
+          if (s.typeId === "bm_flare_cannon" && this.tyrant.hp < this.tyrant.maxHp * 0.5) {
+            dmgMul += def.executeBonusPct || 0.5;
+            isExecuteCrit = true;
           }
-          if (s.typeId === "eye_drone") dmgMul += surgeRuleBonus;
+          if (s.typeId === "eye_drone" || s.typeId === "bm_flare_cannon") dmgMul += surgeRuleBonus;
           let dmg = Math.round((def.damage || 6) * dmgMul);
           if (owner?.chips.includes("chip_thunder")) dmg += 22;
 
           this.tyrant.hp = Math.max(0, this.tyrant.hp - dmg);
+          if (owner) owner.damageDealt += dmg;
 
           // Steam Valve Knockback!
           if (s.typeId === "steam_valve" && def.knockbackDist) {
@@ -1698,17 +1924,33 @@ export class QuarantineRoom {
             owner.gold += 3;
           }
 
-          this.broadcastFx(
-            "bullet_shot",
-            s.col + 0.5,
-            s.row + 0.5,
-            dmg,
-            `${this.tyrant.x.toFixed(2)},${this.tyrant.y.toFixed(2)},${s.typeId === "eye_drone" ? 6 : s.level}`
-          );
+          if (s.typeId === "bm_flare_cannon") {
+            this.broadcastFx(
+              "flare_shot",
+              s.col + 0.5,
+              s.row + 0.5,
+              dmg,
+              `${this.tyrant.x.toFixed(2)},${this.tyrant.y.toFixed(2)},${s.level},${isExecuteCrit ? 1 : 0}`
+            );
+          } else {
+            this.broadcastFx(
+              "bullet_shot",
+              s.col + 0.5,
+              s.row + 0.5,
+              dmg,
+              `${this.tyrant.x.toFixed(2)},${this.tyrant.y.toFixed(2)},${s.typeId === "eye_drone" ? 6 : s.level}`
+            );
+          }
 
           if (this.tyrant.hp <= 0 && this.tyrant.state !== "DEAD") {
             this.tyrant.state = "DEAD";
-            this.endMatch("SURVIVORS", "★ 无面乘务长已被彻底击溃！乘客们接管了无限列车！");
+            const killer = owner ? owner.name : "乘客防线";
+            this.endMatch(
+              "SURVIVORS",
+              "BOSS_KILLED",
+              "击溃无面乘务长 · 乘客大胜！",
+              `【${killer}】的防线炮火完成最后一击，彻底击溃无面乘务长！`
+            );
           }
         } else {
           s.fireCd = 0.12;
@@ -1732,7 +1974,7 @@ export class QuarantineRoom {
     );
     if (corridorPrey && t.attackCd <= 0) {
       t.attackCd = 0.7;
-      this.eliminateSurvivor(corridorPrey);
+      this.eliminateSurvivor(corridorPrey, "在过道逗留时被无面乘务长正面抓获！");
       return;
     }
 
@@ -1764,10 +2006,21 @@ export class QuarantineRoom {
   private applyConductorDoorStrike(r: RoomRuntime, rawDmg: number) {
     const t = this.tyrant;
     const shieldMul = r.shieldTimer > 0 ? 0.5 : 1.0;
-    const actualDmg = Math.max(1, Math.round(rawDmg * shieldMul));
+    let rivetReduce = 0;
+    r.structures.forEach((s) => {
+      if (s.typeId === "bm_rivet_wall" && s.stunTimer <= 0) {
+        const def = BUILDING_DEFS.bm_rivet_wall.levels[Math.min(2, s.level - 1)];
+        rivetReduce += def.doorReducePct || 0.15;
+      }
+    });
+    rivetReduce = Math.min(0.55, rivetReduce);
+    const actualDmg = Math.max(1, Math.round(rawDmg * shieldMul * (1.0 - rivetReduce)));
     r.doorHp = Math.max(0, r.doorHp - actualDmg);
     t.xpHits += 1;
     this.broadcastFx("claw_hit", r.doorCol + 0.5, r.doorRow + 0.5, actualDmg, "");
+    if (rivetReduce > 0) {
+      this.broadcastFx("rivet_spark", r.doorCol + 0.5, r.doorRow + 0.5, Math.round(rivetReduce * 100), "");
+    }
 
     // Thorns Reflection (talisman_thorn + chip_vamp_door)!
     let thornsTotal = 0;
@@ -1788,7 +2041,12 @@ export class QuarantineRoom {
       this.broadcastFx("bullet_shot", r.doorCol + 0.5, r.doorRow + 0.5, thornsTotal, `${t.x.toFixed(2)},${t.y.toFixed(2)},5`);
       if (t.hp <= 0 && t.state !== "DEAD") {
         t.state = "DEAD";
-        this.endMatch("SURVIVORS", "✦ 无面乘务长被雷符反震彻底轰碎！乘客大获全胜！");
+        this.endMatch(
+          "SURVIVORS",
+          "BOSS_KILLED",
+          "击溃无面乘务长 · 乘客大胜！",
+          `【${r.name}】的雷符与噬魂门环反伤完成了最后一击，彻底轰碎乘务长！`
+        );
         return;
       }
     }
@@ -1809,8 +2067,32 @@ export class QuarantineRoom {
       this.broadcastFx("tyrant_roar", t.x, t.y, t.level, "");
     }
 
-    // Check Paper Decoy life-saving trigger before shattering door!
+    // Check Paper Altar (rechargeable Black Market wonder) and Paper Decoy before shattering door!
     if (r.doorHp <= 0) {
+      let readyAltar: StructureRuntime | undefined;
+      r.structures.forEach((s) => {
+        if (s.typeId === "bm_paper_altar" && (s.altarCd || 0) <= 0 && !readyAltar) {
+          readyAltar = s;
+        }
+      });
+      if (readyAltar) {
+        const aDef = BUILDING_DEFS.bm_paper_altar.levels[Math.min(2, readyAltar.level - 1)];
+        const revPct = aDef.reviveDoorPct || 0.65;
+        readyAltar.altarCd = aDef.reviveCdSec || 45;
+        r.doorHp = Math.round(r.doorMaxHp * revPct);
+        r.shieldTimer = Math.max(r.shieldTimer, 4.5);
+        t.slowTimer = Math.max(t.slowTimer, 2.8);
+        if (readyAltar.level >= 3) {
+          const dx = t.x - (r.doorCol + 0.5);
+          const dy = t.y - (r.doorRow + 0.5);
+          const len = Math.max(0.1, Math.hypot(dx, dy));
+          this.tryMoveEntity(t, t.x + (dx / len) * 2.8, t.y + (dy / len) * 2.8, true);
+        }
+        this.broadcastBanner(`★【${r.name}】千纸替身祭坛触发免死！房门回血${Math.round(revPct * 100)}%（${readyAltar.altarCd}秒后自动重充）！`);
+        this.broadcastFx("altar_revive", readyAltar.col + 0.5, readyAltar.row + 0.5, Math.round(revPct * 100), `${r.doorCol + 0.5},${r.doorRow + 0.5}`);
+        return;
+      }
+
       let decoyKey = "";
       let revivePct = 0;
       r.structures.forEach((s, k) => {
@@ -1827,22 +2109,8 @@ export class QuarantineRoom {
         r.shieldTimer = 4.0;
         t.slowTimer = 2.5;
         this.broadcastBanner(`★【${r.name}】替身纸人炸裂挡灾！包厢门瞬间恢复${Math.round(revivePct * 100)}%血量！`);
-        this.broadcastFx("tyrant_roar", r.doorCol + 0.5, r.doorRow + 0.5, 0, "");
+        this.broadcastFx("altar_revive", r.doorCol + 0.5, r.doorRow + 0.5, Math.round(revivePct * 100), `${r.doorCol + 0.5},${r.doorRow + 0.5}`);
         return;
-      }
-
-      // Passive Black Market item: pas_paper_bag (1 free death-save per match!)
-      for (const b of r.beds) {
-        const occ = b.occupantId ? this.players.get(b.occupantId) : undefined;
-        if (occ && occ.alive && occ.passiveItems.includes("pas_paper_bag") && !occ.freePaperBagUsed) {
-          occ.freePaperBagUsed = true;
-          r.doorHp = Math.round(r.doorMaxHp * 0.5);
-          r.shieldTimer = 3.5;
-          t.slowTimer = 2.2;
-          this.broadcastBanner(`★ [${occ.name}] 的【替身符纸袋】自动替死挡灾！包厢门瞬间回血50%！`);
-          this.broadcastFx("tyrant_roar", r.doorCol + 0.5, r.doorRow + 0.5, 0, "");
-          return;
-        }
       }
 
       this.shatterRoomDoorAndEliminate(r);
@@ -1854,7 +2122,8 @@ export class QuarantineRoom {
       if (!p.isBot || !p.alive || !p.inBed || p.roomId < 0) return;
       p.botThinkCd -= dt;
       if (p.botThinkCd > 0) return;
-      p.botThinkCd = 1.1 + Math.random() * 0.7;
+      // Slower & bounded bot defense so AI teammates never off-screen melt the Conductor before the human feels pressure!
+      p.botThinkCd = 2.0 + Math.random() * 1.1;
 
       const room = this.rooms[p.roomId];
       if (!room || room.doorBroken) return;
@@ -1863,17 +2132,12 @@ export class QuarantineRoom {
 
       const underAttack = this.tyrant.targetRoomId === room.roomId;
 
-      // Bot uses tunnel rule counterplay when under attack!
-      if (underAttack && this.trainCycle === "TUNNEL" && !p.usedRuleThisWave) {
-        this.handleRuleAction(p);
-      }
-
-      if (underAttack && room.doorHp < room.doorMaxHp * 0.5 && p.repairSkillCd <= 0) {
+      if (underAttack && room.doorHp < room.doorMaxHp * 0.45 && p.repairSkillCd <= 0) {
         p.repairSkillCd = 28;
         room.repairBuffTimer = 5.0;
       }
 
-      if (room.doorLevel < DOOR_LEVELS.length) {
+      if (room.doorLevel < Math.min(5, DOOR_LEVELS.length)) {
         const nextDoor = DOOR_LEVELS[room.doorLevel];
         if ((underAttack || room.doorLevel <= bed.level) && p.gold >= nextDoor.costGold && p.power >= nextDoor.costPower) {
           this.tryUpgradeDoor(p);
@@ -1882,12 +2146,10 @@ export class QuarantineRoom {
       }
 
       let turrets = 0;
-      let thorns = 0;
       let gens = 0;
       room.structures.forEach((s) => {
         if (s.ownerId === p.id) {
           if (s.typeId === "sentry_gun") turrets++;
-          if (s.typeId === "talisman_thorn") thorns++;
           if (s.typeId === "fusion_gen") gens++;
         }
       });
@@ -1897,31 +2159,21 @@ export class QuarantineRoom {
         if (spot && this.tryBuildStructure(p, spot.col, spot.row, "sentry_gun")) return;
       }
 
-      if (thorns < 1 && p.gold >= 22) {
-        const spot = this.pickBotBuildSpot(room, true);
-        if (spot && this.tryBuildStructure(p, spot.col, spot.row, "talisman_thorn")) return;
-      }
-
-      if (!underAttack && bed.level < BED_LEVELS.length) {
+      if (!underAttack && bed.level < Math.min(5, BED_LEVELS.length)) {
         const nextBed = BED_LEVELS[bed.level];
         if ((!nextBed.reqDoorLevel || room.doorLevel >= nextBed.reqDoorLevel) && p.gold >= nextBed.costGold && p.power >= nextBed.costPower) {
           if (this.tryUpgradeBed(p)) return;
         }
       }
 
-      if (bed.level >= 3 && gens < 2 && p.gold >= 110) {
+      if (bed.level >= 3 && gens < 1 && p.gold >= 110) {
         const spot = this.pickBotBuildSpot(room, false);
         if (spot && this.tryBuildStructure(p, spot.col, spot.row, "fusion_gen")) return;
       }
 
-      if (turrets < 4 && p.gold >= 36) {
-        const spot = this.pickBotBuildSpot(room, true);
-        const pickType = Math.random() < 0.35 ? "steam_valve" : "sentry_gun";
-        if (spot && this.tryBuildStructure(p, spot.col, spot.row, pickType)) return;
-      }
-
+      const maxBotTurretLv = this.matchElapsedSec > 120 ? 4 : 3;
       for (const s of room.structures.values()) {
-        if (s.ownerId !== p.id) continue;
+        if (s.ownerId !== p.id || s.level >= maxBotTurretLv) continue;
         const cat = BUILDING_DEFS[s.typeId];
         if (!cat || s.level >= cat.levels.length) continue;
         const nxt = cat.levels[s.level];
@@ -1956,7 +2208,31 @@ export class QuarantineRoom {
     const closedRooms = this.getClosedRoomSet();
     const closedBh = this.getClosedBulkheadSet();
 
-    // During STATION_STOP or Decoy Lantern Lure, Conductor retreats to Tail Vestibule & patrols tail car!
+    // During Decoy Lantern Lure (while not in STATION_STOP), lure Conductor straight to the visible glowing lantern!
+    if (this.trainCycle !== "STATION" && this.decoyBeacon && this.decoyBeacon.timer > 0) {
+      t.targetRoomId = -1;
+      t.state = "HUNTING";
+      if (Math.hypot(this.decoyBeacon.x - t.x, this.decoyBeacon.y - t.y) > 0.75) {
+        if (t.path.length === 0) {
+          t.path = findGridPath(
+            this.map,
+            t.x,
+            t.y,
+            this.decoyBeacon.x,
+            this.decoyBeacon.y,
+            false,
+            closedRooms,
+            closedBh,
+            false,
+            this.headCabOpen
+          );
+        }
+        this.moveAlongPath(t, lvlDef.moveSpeed * 0.85 * dt);
+      }
+      return;
+    }
+
+    // During STATION_STOP or fallback Decoy Lure, Conductor retreats to Tail Vestibule & patrols tail car!
     if (this.trainCycle === "STATION" || t.decoyLureTimer > 0) {
       t.targetRoomId = -1;
       t.state = "HUNTING";
@@ -2026,7 +2302,7 @@ export class QuarantineRoom {
       }
       this.moveAlongPath(t, lvlDef.moveSpeed * stationMul * (t.slowTimer > 0 ? 0.65 : 1.0) * dt);
       if (Math.hypot(corridorPrey.x - t.x, corridorPrey.y - t.y) < 0.78) {
-        this.eliminateSurvivor(corridorPrey);
+        this.eliminateSurvivor(corridorPrey, "红雾查票期间留在过道，被无面乘务长当场抓获！");
       }
       return;
     }
@@ -2037,7 +2313,7 @@ export class QuarantineRoom {
 
     if (!roomHasAlive || t.retargetCd <= 0) {
       this.pickNextTyrantTarget();
-      t.retargetCd = 17 + Math.random() * 6;
+      t.retargetCd = 12 + Math.random() * 5;
     }
 
     if (t.targetRoomId < 0) return;
@@ -2070,7 +2346,7 @@ export class QuarantineRoom {
           r.structures.forEach((s) => {
             if (s.typeId === "sentry_gun" || s.typeId === "steam_valve") s.stunTimer = 2.5;
           });
-          this.broadcastBanner("✦ 无面乘务长摇响摄魂铃，震慑部分武器！");
+          this.broadcastBanner("★ 无面乘务长摇响摄魂铃，震慑部分武器！");
         }
       }
 
@@ -2101,7 +2377,7 @@ export class QuarantineRoom {
 
     let chosen = pool[Math.floor(Math.random() * pool.length)];
     const humanCandidates = pool.filter((r) => humanRoomIds.has(r.roomId));
-    if (humanCandidates.length > 0 && Math.random() < 0.5) {
+    if (humanCandidates.length > 0 && Math.random() < 0.68) {
       chosen = humanCandidates[Math.floor(Math.random() * humanCandidates.length)];
     }
 
@@ -2151,30 +2427,36 @@ export class QuarantineRoom {
       if (b.occupantId) {
         const victim = this.players.get(b.occupantId);
         b.occupantId = "";
-        if (victim) this.eliminateSurvivor(victim);
+        if (victim) this.eliminateSurvivor(victim, `【${room.name}】房门被无面乘务长砸破，防线失守！`);
       }
     }
     this.pickNextTyrantTarget();
   }
 
-  private eliminateSurvivor(p: PlayerRuntime) {
+  private eliminateSurvivor(p: PlayerRuntime, reason = "被无面乘务长检票淘汰！") {
     if (!p.alive || p.isConductorPlayer) return;
     p.alive = false;
     p.inBed = false;
     p.pendingChips = [];
+    p.deathReason = reason;
     this.broadcastFx("claw_hit", p.x, p.y, 999, "kill");
 
     const alivePassengers = Array.from(this.players.values()).filter((x) => !x.isConductorPlayer && x.alive);
 
     if (alivePassengers.length === 0) {
-      this.endMatch("TYRANT", "全车包厢失守，逃票者已被无面乘务长检票抹杀！");
+      this.endMatch(
+        "TYRANT",
+        "ALL_ELIMINATED",
+        "全车失守 · 检票抹杀",
+        `最后一名乘客【${p.name}】已被淘汰（${reason}）`
+      );
       return;
     }
 
     // Transform fallen survivor into Spirit Paper Crane so they stay in the game!
     p.isGhost = true;
-    this.broadcastBanner(`✦乘客 ${p.name} 被检票淘汰，化为【灵能纸鹤】继续协助队友守门！`);
-    this.sendToastTo(p, "你已化为【灵能纸鹤】！可自由飞行并点击右下技能帮队友修门减速！");
+    this.broadcastBanner(`★ 乘客 ${p.name} 被淘汰，魂魄化为【灵能纸鹤】继续协助队友守门！`);
+    this.sendToastTo(p, `你已被淘汰（${reason}），魂魄化作【灵能纸鹤】可继续助战或退出结算！`);
   }
 
   private tryMoveEntity(ent: { x: number; y: number }, nx: number, ny: number, isBoss: boolean) {
@@ -2256,12 +2538,18 @@ export class QuarantineRoom {
       if (!occ) continue;
       if (occ.roleId === "mechanic") mul += 0.25;
       if (occ.chips.includes("chip_door_fort")) mul += 0.35;
-      if (occ.passiveItems.includes("pas_rivet_box")) mul += 0.18;
     }
+    room.structures.forEach((s) => {
+      if (s.typeId === "bm_rivet_wall") {
+        const def = BUILDING_DEFS.bm_rivet_wall.levels[Math.min(2, s.level - 1)];
+        mul += def.doorHpAuraPct || 0.22;
+      }
+    });
     const nextMax = Math.round(base * mul);
     const diff = Math.max(0, nextMax - room.doorMaxHp);
     room.doorMaxHp = nextMax;
     if (healDiff) room.doorHp = Math.min(room.doorMaxHp, room.doorHp + diff);
+    else room.doorHp = Math.min(room.doorMaxHp, room.doorHp);
   }
 
   private tryUpgradeBed(p: PlayerRuntime): boolean {
@@ -2323,7 +2611,12 @@ export class QuarantineRoom {
     const cat = BUILDING_DEFS[typeId];
     if (!cat) return false;
 
-    if (!p.isBot && !p.unlockedBuildings.includes(typeId)) {
+    if (cat.category === "blackmarket" && cat.requiresPassiveItem) {
+      if (!p.isBot && !p.passiveItems.includes(cat.requiresPassiveItem)) {
+        this.sendToastTo(p, `【${cat.name}】为今日黑市限定装置，请先在3号车黑市淘货携带入局！`);
+        return false;
+      }
+    } else if (!p.isBot && !p.unlockedBuildings.includes(typeId)) {
       this.sendToastTo(p, `【${cat.name}】图纸未解锁！请先在大厅【图纸库】用幽票解锁。`);
       return false;
     }
@@ -2367,7 +2660,15 @@ export class QuarantineRoom {
       ownerId: p.id,
       stunTimer: 0,
       fireCd: 0.2,
+      altarCd: 0,
     });
+    if (typeId === "bm_rivet_wall") {
+      this.recalcRoomDoorMaxHp(room, true);
+      this.broadcastFx("rivet_spark", room.doorCol + 0.5, room.doorRow + 0.5, 22, "");
+    }
+    if (cat.category === "blackmarket") {
+      this.broadcastFx("bm_build", col + 0.5, row + 0.5, 1, typeId);
+    }
     this.refreshPlayerQuest(p);
     return true;
   }
@@ -2388,6 +2689,13 @@ export class QuarantineRoom {
     p.gold -= nxt.costGold;
     p.power -= nxt.costPower;
     s.level += 1;
+    if (s.typeId === "bm_rivet_wall") {
+      this.recalcRoomDoorMaxHp(room, true);
+      this.broadcastFx("rivet_spark", room.doorCol + 0.5, room.doorRow + 0.5, s.level, "");
+    }
+    if (cat.category === "blackmarket") {
+      this.broadcastFx("bm_build", col + 0.5, row + 0.5, s.level, s.typeId);
+    }
     return true;
   }
 
@@ -2402,6 +2710,9 @@ export class QuarantineRoom {
     const baseG = cat?.levels[0].costGold || 8;
     p.gold += Math.max(4, Math.floor(baseG * 0.5 * s.level));
     room.structures.delete(key);
+    if (s.typeId === "bm_rivet_wall") {
+      this.recalcRoomDoorMaxHp(room, false);
+    }
     return true;
   }
 
@@ -2415,8 +2726,8 @@ export class QuarantineRoom {
     let myGens = 0;
     room.structures.forEach((s) => {
       if (s.ownerId === p.id) {
-        if (s.typeId === "sentry_gun" || s.typeId === "talisman_thorn" || s.typeId === "steam_valve") myDefs++;
-        if (s.typeId === "fusion_gen") myGens++;
+        if (s.typeId === "sentry_gun" || s.typeId === "talisman_thorn" || s.typeId === "steam_valve" || s.typeId === "bm_flare_cannon") myDefs++;
+        if (s.typeId === "fusion_gen" || s.typeId === "bm_spirit_bell") myGens++;
       }
     });
 
@@ -2428,10 +2739,13 @@ export class QuarantineRoom {
     else if (p.questStep === 5 && (myGens >= 1 || p.power >= 30)) p.questClaimable = true;
   }
 
-  private endMatch(winner: "SURVIVORS" | "TYRANT", reason: string) {
+  private endMatch(winner: "SURVIVORS" | "TYRANT", endKind: string, endTitle: string, reason: string) {
     if (this.phase === "ENDED") return;
     this.phase = "ENDED";
     this.winner = winner;
+    this.endKind = endKind;
+    this.endTitle = endTitle;
+    this.endReason = reason;
     this.broadcastBanner(reason);
     this.broadcastState();
   }
@@ -2469,6 +2783,9 @@ export class QuarantineRoom {
           questClaimable: p.questClaimable,
           activeItems: p.activeItems.map((a) => ({ id: a.id, charges: a.charges })),
           passiveItems: p.passiveItems,
+          damageDealt: Math.round(p.damageDealt),
+          cratesOpened: p.cratesOpened,
+          deathReason: p.deathReason,
         };
       });
 
@@ -2480,6 +2797,7 @@ export class QuarantineRoom {
       doorHp: Math.ceil(r.doorHp),
       doorMaxHp: r.doorMaxHp,
       repairing: r.repairBuffTimer > 0 || r.shieldTimer > 0,
+      shieldSec: Math.ceil(r.shieldTimer),
       beds: r.beds.map((b) => ({
         bedIndex: b.bedIndex,
         col: b.col,
@@ -2494,6 +2812,7 @@ export class QuarantineRoom {
         level: s.level,
         ownerId: s.ownerId,
         stunned: s.stunTimer > 0,
+        altarCd: Math.ceil(s.altarCd || 0),
       })),
     }));
 
@@ -2545,7 +2864,11 @@ export class QuarantineRoom {
       inviteCode: this.inviteCode,
       countdownSec: Math.ceil(this.countdownSec),
       elapsedSec: Math.floor(this.matchElapsedSec),
+      remainSec: Math.max(0, this.matchDurationSec - Math.floor(this.matchElapsedSec)),
       winner: this.winner,
+      endKind: this.endKind,
+      endTitle: this.endTitle,
+      endReason: this.endReason,
       tyrant: {
         level: this.tyrant.level,
         title: this.tyrant.title,
@@ -2565,6 +2888,9 @@ export class QuarantineRoom {
       lootCrates: lootArr,
       groundDrops: dropArr,
       bulkheads: bulkheadArr,
+      decoyX: this.decoyBeacon ? Number(this.decoyBeacon.x.toFixed(2)) : -1,
+      decoyY: this.decoyBeacon ? Number(this.decoyBeacon.y.toFixed(2)) : -1,
+      decoySec: this.decoyBeacon ? Math.ceil(this.decoyBeacon.timer) : 0,
     });
 
     this.players.forEach((p) => {

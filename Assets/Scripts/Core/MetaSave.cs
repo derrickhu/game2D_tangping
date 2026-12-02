@@ -17,6 +17,7 @@ namespace QuarantineTp.Core
         public string iconKey;
         public string shortTag;
         public string desc;
+        public string buildsTypeId; // 非空代表：带入局内即解锁对应今日黑市限定建筑（可建造并升级至 Lv.3）
     }
 
     public class BlueprintUnlockSpec
@@ -161,55 +162,60 @@ namespace QuarantineTp.Core
                 desc = "无视距离一键远程落下最近一道车厢风挡气密闸门，强行封路阻挡乘务长10秒！"
             },
 
-            // 7 件被动道具（当日每局带入4件，支持贴1张「留」字跨零点保留）
+            // 7 件黑市携行神装（2 件随身即显效 + 5 件解锁今日限定可建造奇观建筑，支持贴「留」字跨零点保留）
             new MarketItemSpec
             {
                 id = "pas_watch", name = "旧怀表", rarity = "精良",
                 rarityColor = new Color(0.36f, 0.88f, 0.56f), discColor = new Color(0.26f, 0.28f, 0.20f),
                 active = false, price = 95, weight = 26, iconKey = "item_pocket_watch", shortTag = "移速+18%",
-                desc = "发车抢房与靠站下铺搜刮时移速永久 +18%，走位躲怪更从容。"
+                desc = "【随身神装】发车抢房与靠站下铺搜刮时移速永久 +18%，局内左上常驻神装徽章显效。"
             },
             new MarketItemSpec
             {
                 id = "pas_double_ticket", name = "双倍餐车票", rarity = "稀有",
                 rarityColor = new Color(0.30f, 0.76f, 0.98f), discColor = new Color(0.34f, 0.26f, 0.12f),
-                active = false, price = 135, weight = 22, iconKey = "drop_gold_bag", shortTag = "开局+45币",
-                desc = "开局立刻自带 +45 列车币启动资金，第一时间秒升卧铺与钢门！"
+                active = false, price = 135, weight = 22, iconKey = "drop_gold_bag", shortTag = "开局+50币",
+                desc = "【随身神装】开局立刻暴涨 +50 列车币启动资金（开局头顶飘字显效），秒升卧铺与钢门！"
             },
             new MarketItemSpec
             {
                 id = "pas_rivet_box", name = "铜皮铆钉箱", rarity = "稀有",
                 rarityColor = new Color(0.30f, 0.76f, 0.98f), discColor = new Color(0.18f, 0.30f, 0.28f),
-                active = false, price = 145, weight = 20, iconKey = "chip_door_fort", shortTag = "门血+18%",
-                desc = "包厢门最大血量永久 +18%，且升级包厢门消耗的列车币降低 15%。"
+                active = false, price = 145, weight = 20, iconKey = "bm_rivet_wall", shortTag = "可造·铆钉台",
+                buildsTypeId = "bm_rivet_wall",
+                desc = "【限定建造·Lv.3】解锁包厢建造【铜皮铆钉强化台】，门血+22%~65%并永久减免15%~35%砸门伤！"
             },
             new MarketItemSpec
             {
                 id = "pas_gold_watch", name = "老站长怀表", rarity = "史诗",
                 rarityColor = new Color(0.76f, 0.44f, 0.96f), discColor = new Color(0.36f, 0.24f, 0.14f),
-                active = false, price = 210, weight = 14, iconKey = "chip_bed_boost", shortTag = "产币+22%",
-                desc = "因果卧铺每秒产出的列车币永久 +22%，滚雪球经济核心底牌！"
+                active = false, price = 210, weight = 14, iconKey = "bm_gold_clock", shortTag = "可造·镀金钟",
+                buildsTypeId = "bm_gold_clock",
+                desc = "【限定建造·Lv.3】解锁包厢建造【老站长镀金钟】，独立产币8~58/s并增幅卧铺产币+15%~40%！"
             },
             new MarketItemSpec
             {
                 id = "pas_spirit_bell", name = "聚灵铜铃", rarity = "史诗",
                 rarityColor = new Color(0.76f, 0.44f, 0.96f), discColor = new Color(0.14f, 0.26f, 0.42f),
-                active = false, price = 195, weight = 15, iconKey = "drop_soul_blue", shortTag = "开局+18电",
-                desc = "开局自带 +18 灵能电力，且受电灵能箱产电效率额外提升 25%。"
+                active = false, price = 195, weight = 15, iconKey = "bm_spirit_bell", shortTag = "可造·招魂铃",
+                buildsTypeId = "bm_spirit_bell",
+                desc = "【限定建造·Lv.3】开局+12电并解锁建造【聚灵招魂铃】，独立产电3~18/s且增幅全厢发电！"
             },
             new MarketItemSpec
             {
                 id = "pas_flare_gun", name = "鬼火信号枪", rarity = "传说",
                 rarityColor = new Color(0.98f, 0.76f, 0.24f), discColor = new Color(0.42f, 0.20f, 0.10f),
-                active = false, price = 260, weight = 9, iconKey = "chip_thunder", shortTag = "斩杀+35%",
-                desc = "名下武器攻击血量低于 45% 的乘务长时伤害暴增 +35%，反杀利器！"
+                active = false, price = 260, weight = 9, iconKey = "bm_flare_cannon", shortTag = "可造·信号炮",
+                buildsTypeId = "bm_flare_cannon",
+                desc = "【限定建造·Lv.3】解锁包厢建造【鬼火信号炮】，青橙鬼火远射，半血以下触发+50%~85%斩杀暴击！"
             },
             new MarketItemSpec
             {
                 id = "pas_paper_bag", name = "替身符纸袋", rarity = "传说",
                 rarityColor = new Color(0.98f, 0.76f, 0.24f), discColor = new Color(0.38f, 0.28f, 0.12f),
-                active = false, price = 290, weight = 8, iconKey = "bld_decoy_1", shortTag = "免费免死",
-                desc = "每局自带 1 次免费替身挡灾（不占格子），门濒死瞬间自动回复 50% 门血！"
+                active = false, price = 290, weight = 8, iconKey = "bm_paper_altar", shortTag = "可造·替身坛",
+                buildsTypeId = "bm_paper_altar",
+                desc = "【限定建造·Lv.3】解锁建造可充能【千纸替身祭坛】，破门瞬间免死回血65%~95%并震退乘务长！"
             },
         };
 

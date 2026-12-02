@@ -16,11 +16,12 @@ namespace QuarantineTp.Core
     public class BuildingSpec
     {
         public string typeId;
-        public string category; // basic, energy, hitech, blacktech
+        public string category; // basic, energy, hitech, blacktech, blackmarket
         public string name;
         public string desc;
         public string spriteKey;
         public int maxPerRoom;
+        public string requiresPassiveItem;
         public LevelInfo[] levels;
     }
 
@@ -254,6 +255,87 @@ namespace QuarantineTp.Core
                     new LevelInfo { level = 1, name = "巡检机械眼 Lv.1", costGold = 140, costPower = 65, statSummary = "攻击: 48  射程: 8.8 (+偷币)" },
                     new LevelInfo { level = 2, name = "天眼歼灭者 Lv.2", costGold = 340, costPower = 150, statSummary = "攻击: 145 射程: 9.8 (+偷币)" },
                 }
+            },
+            // 今日黑市限定可建造奇观建筑（携带对应黑市神装入局即解锁，可升至 Lv.3）
+            new BuildingSpec
+            {
+                typeId = "bm_gold_clock",
+                category = "blackmarket",
+                name = "老站长镀金钟",
+                desc = "独立产币并大幅增幅同包厢卧铺产币(限1座)",
+                spriteKey = "bm_gold_clock",
+                maxPerRoom = 1,
+                requiresPassiveItem = "pas_gold_watch",
+                levels = new[]
+                {
+                    new LevelInfo { level = 1, name = "老站长镀金钟 Lv.1", costGold = 24, costPower = 0, statSummary = "产币 +8/s  卧铺产币 +15%" },
+                    new LevelInfo { level = 2, name = "黄金怀表塔 Lv.2", costGold = 75, costPower = 0, statSummary = "产币 +22/s  卧铺产币 +25%" },
+                    new LevelInfo { level = 3, name = "永恒金库钟 Lv.3", costGold = 200, costPower = 35, statSummary = "产币 +58/s  卧铺产币 +40%" },
+                }
+            },
+            new BuildingSpec
+            {
+                typeId = "bm_spirit_bell",
+                category = "blackmarket",
+                name = "聚灵招魂铃",
+                desc = "独立产灵能电力并增幅全厢所有发电设备(限1座)",
+                spriteKey = "bm_spirit_bell",
+                maxPerRoom = 1,
+                requiresPassiveItem = "pas_spirit_bell",
+                levels = new[]
+                {
+                    new LevelInfo { level = 1, name = "聚灵招魂铃 Lv.1", costGold = 30, costPower = 0, statSummary = "产电 +3/s  全厢发电 +15%" },
+                    new LevelInfo { level = 2, name = "幽魂引电钟 Lv.2", costGold = 90, costPower = 0, statSummary = "产电 +8/s  全厢发电 +25%" },
+                    new LevelInfo { level = 3, name = "通灵镇魂铃 Lv.3", costGold = 220, costPower = 0, statSummary = "产电 +18/s 全厢发电 +45%" },
+                }
+            },
+            new BuildingSpec
+            {
+                typeId = "bm_flare_cannon",
+                category = "blackmarket",
+                name = "鬼火信号炮",
+                desc = "青橙双色鬼火远射，Boss半血以下触发斩杀暴击(限2座)",
+                spriteKey = "bm_flare_cannon",
+                maxPerRoom = 2,
+                requiresPassiveItem = "pas_flare_gun",
+                levels = new[]
+                {
+                    new LevelInfo { level = 1, name = "鬼火信号炮 Lv.1", costGold = 28, costPower = 0, statSummary = "攻击: 16  射程: 5.8 (斩杀+50%)" },
+                    new LevelInfo { level = 2, name = "焚煞信号臼 Lv.2", costGold = 88, costPower = 15, statSummary = "攻击: 48  射程: 6.5 (斩杀+65%)" },
+                    new LevelInfo { level = 3, name = "诛邪红雾炮 Lv.3", costGold = 210, costPower = 55, statSummary = "攻击: 135 射程: 7.4 (斩杀+85%)" },
+                }
+            },
+            new BuildingSpec
+            {
+                typeId = "bm_rivet_wall",
+                category = "blackmarket",
+                name = "铜皮铆钉强化台",
+                desc = "大幅拔高包厢门血量上限并永久减免砸门伤害(限1座)",
+                spriteKey = "bm_rivet_wall",
+                maxPerRoom = 1,
+                requiresPassiveItem = "pas_rivet_box",
+                levels = new[]
+                {
+                    new LevelInfo { level = 1, name = "铜皮铆钉台 Lv.1", costGold = 20, costPower = 0, statSummary = "门血 +22%  砸门减伤 15%" },
+                    new LevelInfo { level = 2, name = "铁甲加固台 Lv.2", costGold = 65, costPower = 15, statSummary = "门血 +40%  砸门减伤 25%" },
+                    new LevelInfo { level = 3, name = "秘银壁垒台 Lv.3", costGold = 165, costPower = 45, statSummary = "门血 +65%  砸门减伤 35%" },
+                }
+            },
+            new BuildingSpec
+            {
+                typeId = "bm_paper_altar",
+                category = "blackmarket",
+                name = "千纸替身祭坛",
+                desc = "可充能免死神坛！破门瞬间回血并震退乘务长(限1座)",
+                spriteKey = "bm_paper_altar",
+                maxPerRoom = 1,
+                requiresPassiveItem = "pas_paper_bag",
+                levels = new[]
+                {
+                    new LevelInfo { level = 1, name = "千纸替身坛 Lv.1", costGold = 35, costPower = 0, statSummary = "破门回血 65% (充能45s)" },
+                    new LevelInfo { level = 2, name = "朱印替死坛 Lv.2", costGold = 110, costPower = 25, statSummary = "破门回血 80% (充能32s)" },
+                    new LevelInfo { level = 3, name = "镇魂不灭坛 Lv.3", costGold = 260, costPower = 70, statSummary = "回血95%+震退 (充能22s)" },
+                }
             }
         };
 
@@ -329,6 +411,16 @@ namespace QuarantineTp.Core
                     return "overclock_lv1";
                 case "eye_drone":
                     return "bld_drone_1";
+                case "bm_gold_clock":
+                    return "bm_gold_clock";
+                case "bm_spirit_bell":
+                    return "bm_spirit_bell";
+                case "bm_flare_cannon":
+                    return "bm_flare_cannon";
+                case "bm_rivet_wall":
+                    return "bm_rivet_wall";
+                case "bm_paper_altar":
+                    return "bm_paper_altar";
                 default:
                     return "gun_lv1";
             }

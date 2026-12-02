@@ -17,14 +17,21 @@ export interface LevelUpgradeDef {
   thornsDmg?: number;
   knockbackDist?: number;
   reviveDoorPct?: number;
+  bedGoldAuraPct?: number;
+  powerAuraPct?: number;
+  doorHpAuraPct?: number;
+  doorReducePct?: number;
+  executeBonusPct?: number;
+  reviveCdSec?: number;
 }
 
 export interface BuildingCategoryItem {
   typeId: string;
-  category: "basic" | "energy" | "hitech" | "blacktech";
+  category: "basic" | "energy" | "hitech" | "blacktech" | "blackmarket";
   name: string;
   desc: string;
   maxPerRoom: number;
+  requiresPassiveItem?: string;
   levels: LevelUpgradeDef[];
 }
 
@@ -194,7 +201,7 @@ export const BUILDING_DEFS: Record<string, BuildingCategoryItem> = {
     typeId: "fusion_gen",
     category: "energy",
     name: "受电灵能箱",
-    desc: "汲取列车电网产出灵能电力(✦)，解锁高阶守则黑科技",
+    desc: "汲取列车电网产出灵能电力(★)，解锁高阶守则黑科技",
     maxPerRoom: 0,
     levels: [
       { level: 1, name: "手摇受电箱 Lv.1", costGold: 110, costPower: 0, powerPerSec: 1 },
@@ -270,6 +277,74 @@ export const BUILDING_DEFS: Record<string, BuildingCategoryItem> = {
       { level: 2, name: "天眼歼灭者 Lv.2", costGold: 340, costPower: 150, damage: 145, range: 9.8, fireInterval: 0.60 },
     ],
   },
+  // =========================================================================
+  // 今日黑市限定奇观建筑（携带对应黑市神装入局即解锁，可在包厢内建造并培养至 Lv.3！）
+  // =========================================================================
+  bm_gold_clock: {
+    typeId: "bm_gold_clock",
+    category: "blackmarket",
+    name: "老站长镀金钟",
+    desc: "【黑市限定·可升Lv.3】独立产列车币，并使同包厢卧铺产币大幅暴涨(限1座)",
+    maxPerRoom: 1,
+    requiresPassiveItem: "pas_gold_watch",
+    levels: [
+      { level: 1, name: "老站长镀金钟 Lv.1", costGold: 24, costPower: 0, goldPerSec: 8, bedGoldAuraPct: 0.15 },
+      { level: 2, name: "黄金怀表塔 Lv.2", costGold: 75, costPower: 0, goldPerSec: 22, bedGoldAuraPct: 0.25 },
+      { level: 3, name: "永恒金库钟 Lv.3", costGold: 200, costPower: 35, goldPerSec: 58, bedGoldAuraPct: 0.40 },
+    ],
+  },
+  bm_spirit_bell: {
+    typeId: "bm_spirit_bell",
+    category: "blackmarket",
+    name: "聚灵招魂铃",
+    desc: "【黑市限定·可升Lv.3】独立产灵能电力，并增幅全包厢所有发电设施产量(限1座)",
+    maxPerRoom: 1,
+    requiresPassiveItem: "pas_spirit_bell",
+    levels: [
+      { level: 1, name: "聚灵招魂铃 Lv.1", costGold: 30, costPower: 0, powerPerSec: 3, powerAuraPct: 0.15 },
+      { level: 2, name: "幽魂引电钟 Lv.2", costGold: 90, costPower: 0, powerPerSec: 8, powerAuraPct: 0.25 },
+      { level: 3, name: "通灵镇魂铃 Lv.3", costGold: 220, costPower: 0, powerPerSec: 18, powerAuraPct: 0.45 },
+    ],
+  },
+  bm_flare_cannon: {
+    typeId: "bm_flare_cannon",
+    category: "blackmarket",
+    name: "鬼火信号炮",
+    desc: "【黑市限定·可升Lv.3】发射青橙双色鬼火炮弹，乘务长血量<50%时触发斩杀暴击(限2座)",
+    maxPerRoom: 2,
+    requiresPassiveItem: "pas_flare_gun",
+    levels: [
+      { level: 1, name: "鬼火信号炮 Lv.1", costGold: 28, costPower: 0, damage: 16, range: 5.8, fireInterval: 0.78, executeBonusPct: 0.50 },
+      { level: 2, name: "焚煞信号臼 Lv.2", costGold: 88, costPower: 15, damage: 48, range: 6.5, fireInterval: 0.68, executeBonusPct: 0.65 },
+      { level: 3, name: "诛邪红雾炮 Lv.3", costGold: 210, costPower: 55, damage: 135, range: 7.4, fireInterval: 0.58, executeBonusPct: 0.85 },
+    ],
+  },
+  bm_rivet_wall: {
+    typeId: "bm_rivet_wall",
+    category: "blackmarket",
+    name: "铜皮铆钉强化台",
+    desc: "【黑市限定·可升Lv.3】大幅拔高包厢门血量上限，并永久减免砸门伤害(限1座)",
+    maxPerRoom: 1,
+    requiresPassiveItem: "pas_rivet_box",
+    levels: [
+      { level: 1, name: "铜皮铆钉台 Lv.1", costGold: 20, costPower: 0, doorHpAuraPct: 0.22, doorReducePct: 0.15 },
+      { level: 2, name: "铁甲加固台 Lv.2", costGold: 65, costPower: 15, doorHpAuraPct: 0.40, doorReducePct: 0.25 },
+      { level: 3, name: "秘银壁垒台 Lv.3", costGold: 165, costPower: 45, doorHpAuraPct: 0.65, doorReducePct: 0.35 },
+    ],
+  },
+  bm_paper_altar: {
+    typeId: "bm_paper_altar",
+    category: "blackmarket",
+    name: "千纸替身祭坛",
+    desc: "【黑市限定·可升Lv.3】可充能替死神坛！破门瞬间自动免死回血并震退乘务长(限1座)",
+    maxPerRoom: 1,
+    requiresPassiveItem: "pas_paper_bag",
+    levels: [
+      { level: 1, name: "千纸替身坛 Lv.1", costGold: 35, costPower: 0, reviveDoorPct: 0.65, reviveCdSec: 45 },
+      { level: 2, name: "朱印替死坛 Lv.2", costGold: 110, costPower: 25, reviveDoorPct: 0.80, reviveCdSec: 32 },
+      { level: 3, name: "镇魂不灭坛 Lv.3", costGold: 260, costPower: 70, reviveDoorPct: 0.95, reviveCdSec: 22 },
+    ],
+  },
 };
 
 export interface TyrantLevelDef {
@@ -282,14 +357,14 @@ export interface TyrantLevelDef {
 }
 
 export const TYRANT_LEVELS: TyrantLevelDef[] = [
-  { level: 1, title: "无面检票员 Lv.1", maxHp: 1900, damage: 13, attackInterval: 0.95, moveSpeed: 3.55 },
-  { level: 2, title: "诡笑乘务员 Lv.2", maxHp: 4000, damage: 28, attackInterval: 0.90, moveSpeed: 3.75 },
-  { level: 3, title: "夺命乘务长 Lv.3", maxHp: 8500, damage: 60, attackInterval: 0.85, moveSpeed: 3.95 },
-  { level: 4, title: "猩红列车长 Lv.4", maxHp: 18000, damage: 128, attackInterval: 0.80, moveSpeed: 4.15 },
-  { level: 5, title: "千手检票魔 Lv.5", maxHp: 37000, damage: 265, attackInterval: 0.76, moveSpeed: 4.35 },
-  { level: 6, title: "深渊司炉长 Lv.6", maxHp: 76000, damage: 540, attackInterval: 0.72, moveSpeed: 4.55 },
-  { level: 7, title: "红雾支配者 Lv.7", maxHp: 155000, damage: 1100, attackInterval: 0.68, moveSpeed: 4.75 },
-  { level: 8, title: "无限列车之主 Lv.8", maxHp: 310000, damage: 2200, attackInterval: 0.65, moveSpeed: 4.95 },
+  { level: 1, title: "无面检票员 Lv.1", maxHp: 2600, damage: 15, attackInterval: 0.92, moveSpeed: 3.70 },
+  { level: 2, title: "诡笑乘务员 Lv.2", maxHp: 5400, damage: 32, attackInterval: 0.86, moveSpeed: 3.90 },
+  { level: 3, title: "夺命乘务长 Lv.3", maxHp: 11000, damage: 66, attackInterval: 0.82, moveSpeed: 4.10 },
+  { level: 4, title: "猩红列车长 Lv.4", maxHp: 22000, damage: 138, attackInterval: 0.78, moveSpeed: 4.30 },
+  { level: 5, title: "千手检票魔 Lv.5", maxHp: 44000, damage: 280, attackInterval: 0.74, moveSpeed: 4.50 },
+  { level: 6, title: "深渊司炉长 Lv.6", maxHp: 86000, damage: 560, attackInterval: 0.70, moveSpeed: 4.70 },
+  { level: 7, title: "红雾支配者 Lv.7", maxHp: 165000, damage: 1120, attackInterval: 0.66, moveSpeed: 4.90 },
+  { level: 8, title: "无限列车之主 Lv.8", maxHp: 320000, damage: 2250, attackInterval: 0.64, moveSpeed: 5.05 },
 ];
 
 export interface QuestStepDef {
