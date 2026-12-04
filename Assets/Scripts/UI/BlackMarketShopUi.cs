@@ -9,7 +9,7 @@ using QuarantineTp.Network;
 namespace QuarantineTp.UI
 {
     /// <summary>
-    /// 3号车黑市商店（日抛3件货 + 广告免费领 + 每日9宫格抽奖 + 携行袋留字底牌 + 蜜罐式永久图纸/职业解锁）。
+    /// 3号车补给站商店（日抛3件货 + 广告免费领 + 每日9宫格随机补给 + 携行袋留字底牌 + 蜜罐式永久图纸/职业解锁）。
     /// </summary>
     public partial class HauntedUiController
     {
@@ -17,7 +17,7 @@ namespace QuarantineTp.UI
         {
             "今日货今日用，过了零点可就收摊咯~",
             "客官好眼力，带进车厢保命最划算！",
-            "三件黑货里最贵那件，看段影像白送你！",
+            "三件好货里最贵那件，看段影像白送你！",
             "打完一局就换新货，常来3号餐车逛逛呀~",
             "给最爱的被动贴张「留」字，明儿还能接着用！"
         };
@@ -29,7 +29,7 @@ namespace QuarantineTp.UI
         };
 
         private GameObject _shopModal;
-        private int _shopActiveTab = 0; // 0 = 黑市货架, 1 = 午夜抽奖, 2 = 图纸库(蜜罐)
+        private int _shopActiveTab = 0; // 0 = 每日货架, 1 = 九宫格补给, 2 = 图纸库(蜜罐)
         private Text _shopTicketTxt;
         private Text _shopMerchantSayTxt;
         private Transform _shopBodyRoot;
@@ -53,8 +53,8 @@ namespace QuarantineTp.UI
             if (MetaSave.ConsumeCarryNotice(out string kept, out int refund))
             {
                 string msg = string.IsNullOrEmpty(kept)
-                    ? $"跨零点护航结算：昨日余货已折返 +{refund} 幽票！"
-                    : $"跨零点护航：已为您保留【{kept}】" + (refund > 0 ? $"，余货折返 +{refund} 幽票！" : "！");
+                    ? $"跨零点护航结算：昨日余货已折返 +{refund} 荣誉票！"
+                    : $"跨零点护航：已为您保留【{kept}】" + (refund > 0 ? $"，余货折返 +{refund} 荣誉票！" : "！");
                 ShowShopToast(msg);
             }
         }
@@ -105,12 +105,12 @@ namespace QuarantineTp.UI
             bImg.sprite = ResourceBank.GetSprite("npc_merchant_bust");
             bImg.preserveAspect = true;
 
-            CreateText(hdr.transform, "3号车 · 午夜黑市", new Vector2(-80f, 60f), new Vector2(380f, 52f), 38, new Color(1f, 0.86f, 0.42f), TextAnchor.MiddleLeft, true);
+            CreateText(hdr.transform, "3号车 · 列车补给站", new Vector2(-80f, 60f), new Vector2(380f, 52f), 38, new Color(1f, 0.86f, 0.42f), TextAnchor.MiddleLeft, true);
 
             // Ticket Currency Pill
             var tPill = CreatePanel(hdr.transform, "TicketPill", new Vector2(230f, 60f), new Vector2(236f, 50f), new Color(0.16f, 0.12f, 0.08f, 0.96f));
             AddOutline(tPill, new Color(0.86f, 0.66f, 0.28f, 0.92f), 1.8f);
-            _shopTicketTxt = CreateText(tPill.transform, "幽票: 80", Vector2.zero, new Vector2(224f, 44f), 24, new Color(1f, 0.90f, 0.48f), TextAnchor.MiddleCenter, true);
+            _shopTicketTxt = CreateText(tPill.transform, "荣誉票: 80", Vector2.zero, new Vector2(224f, 44f), 24, new Color(1f, 0.90f, 0.48f), TextAnchor.MiddleCenter, true);
 
             // Close Button
             CreateStyledButton(hdr.transform, "X", new Vector2(422f, 62f), new Vector2(68f, 58f), new Color(0.28f, 0.12f, 0.14f), Color.white, 30, CloseBlackMarketModal);
@@ -121,7 +121,7 @@ namespace QuarantineTp.UI
             _shopMerchantSayTxt = CreateText(speech.transform, MerchantQuotes[0], Vector2.zero, new Vector2(640f, 80f), 24, new Color(0.92f, 0.90f, 0.82f), TextAnchor.MiddleLeft);
 
             // 3 Navigation Tabs
-            string[] tabLabels = { "黑市货架 (日抛)", "午夜九宫格抽奖", "黑科技图纸库 (永久)" };
+            string[] tabLabels = { "每日货架 (日抛)", "九宫格随机补给", "黑科技图纸库 (永久)" };
             for (int i = 0; i < 3; i++)
             {
                 int idx = i;
@@ -138,9 +138,9 @@ namespace QuarantineTp.UI
                         if (_lottoSpinning) return;
                         _shopActiveTab = idx;
                         AudioController.Instance?.PlaySfx("sfx_upgrade", 0.35f);
-                        string say = idx == 0 ? "今日三件黑货刚出炉，最贵那件看影像白拿！"
+                        string say = idx == 0 ? "今日三件好货刚出炉，最贵那件看影像白拿！"
                                    : idx == 1 ? "手气旺不旺，转一把九宫格就知道！"
-                                   : "攒够幽票把图纸买断，以后局局都能造！";
+                                   : "攒够荣誉票把图纸买断，以后局局都能造！";
                         RebuildBlackMarketContent(say);
                     }
                 );
@@ -163,7 +163,7 @@ namespace QuarantineTp.UI
             _shopBodyRoot = bodyGo.transform;
 
             // Footer rule hint
-            CreateText(frame.transform, "打完一局换新货 · 当日全天局内生效 · 跨零点保留「留」字底牌与1件主动，余货折幽票",
+            CreateText(frame.transform, "打完一局换新货 · 当日全天局内生效 · 跨零点保留「留」字底牌与1件主动，余货折荣誉票",
                 new Vector2(0f, -792f), new Vector2(930f, 44f), 20, new Color(0.76f, 0.82f, 0.85f, 0.88f), TextAnchor.MiddleCenter);
 
             // Overlay Toast Banner inside Shop
@@ -182,7 +182,7 @@ namespace QuarantineTp.UI
             if (!string.IsNullOrEmpty(merchantLine) && _shopMerchantSayTxt != null)
                 _shopMerchantSayTxt.text = merchantLine;
             if (_shopTicketTxt != null)
-                _shopTicketTxt.text = $"幽票: {MetaSave.D.tickets}";
+                _shopTicketTxt.text = $"荣誉票: {MetaSave.D.tickets}";
 
             for (int i = 0; i < 3; i++)
             {
@@ -275,7 +275,7 @@ namespace QuarantineTp.UI
                         () =>
                         {
                             if (!CheckCanTakeMarketItem(it)) return;
-                            WxAdStub.ShowRewardedAd("黑市免费领取_" + it.name, () =>
+                            WxAdStub.ShowRewardedAd("补给站免费领取_" + it.name, () =>
                             {
                                 MetaSave.GiveMarketItem(it.id, 1);
                                 MetaSave.D.shopFree.Add(it.id);
@@ -293,7 +293,7 @@ namespace QuarantineTp.UI
                 bool canAfford = MetaSave.D.tickets >= it.price;
                 var buyBtn = CreateStyledButton(
                     card.transform,
-                    $"{it.price} 幽票\n立 即 购 买",
+                    $"{it.price} 荣誉票\n立 即 购 买",
                     new Vector2(322f, 0f),
                     new Vector2(210f, 102f),
                     canAfford ? new Color(0.16f, 0.46f, 0.30f, 0.98f) : new Color(0.28f, 0.16f, 0.16f, 0.94f),
@@ -303,7 +303,7 @@ namespace QuarantineTp.UI
                     {
                         if (MetaSave.D.tickets < it.price)
                         {
-                            ShowShopToast("幽票不够，打一局再来淘货吧！");
+                            ShowShopToast("荣誉票不够，打一局再来淘货吧！");
                             return;
                         }
                         if (!CheckCanTakeMarketItem(it)) return;
@@ -385,7 +385,7 @@ namespace QuarantineTp.UI
             int left = MetaSave.LottoLeft;
             var spinBtn = CreateStyledButton(
                 board.transform,
-                left > 0 ? $"午夜抽奖\n(看广告)\n今日剩{left}次" : "今日次数\n已 用 完\n明日再来",
+                left > 0 ? $"九宫格补给\n(看广告)\n今日剩{left}次" : "今日次数\n已 用 完\n明日再来",
                 Vector2.zero,
                 new Vector2(172f, 172f),
                 left > 0 ? new Color(0.68f, 0.14f, 0.16f, 0.98f) : new Color(0.24f, 0.25f, 0.28f),
@@ -396,10 +396,10 @@ namespace QuarantineTp.UI
                     if (_lottoSpinning) return;
                     if (MetaSave.LottoLeft <= 0)
                     {
-                        ShowShopToast("今天的九宫格抽奖次数已用完，过零点再来！");
+                        ShowShopToast("今天的九宫格补给次数已用完，过零点再来！");
                         return;
                     }
-                    WxAdStub.ShowRewardedAd("午夜九宫格抽奖", () =>
+                    WxAdStub.ShowRewardedAd("九宫格随机补给", () =>
                     {
                         StartCoroutine(RunLottoSpinCoroutine(pool, cells, hlGo));
                     });
@@ -567,7 +567,7 @@ namespace QuarantineTp.UI
                                 MetaSave.D.shopSold.Remove(capIt.id);
                                 MetaSave.D.tickets += capIt.price;
                                 MetaSave.Write();
-                                ShowShopToast($"已原价退货【{capIt.name}】，返还 +{capIt.price} 幽票！");
+                                ShowShopToast($"已原价退货【{capIt.name}】，返还 +{capIt.price} 荣誉票！");
                                 RebuildBlackMarketContent("退货痛快，下回再来光顾呀~");
                             }
                         );
@@ -697,7 +697,7 @@ namespace QuarantineTp.UI
                     string capId = bp.id;
                     var uBtn = CreateStyledButton(
                         card.transform,
-                        $"永久解锁 ({bp.price} 幽票)",
+                        $"永久解锁 ({bp.price} 荣誉票)",
                         new Vector2(54f, -56f),
                         new Vector2(260f, 46f),
                         canAfford ? new Color(0.62f, 0.42f, 0.12f) : new Color(0.24f, 0.22f, 0.24f),

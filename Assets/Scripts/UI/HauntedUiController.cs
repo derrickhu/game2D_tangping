@@ -217,8 +217,10 @@ namespace QuarantineTp.UI
             BuildUpgradeModal();
             BuildChipModal();
             BuildResultScreen();
+            BuildLoadingScreen();
 
             ShowScreen("LOBBY");
+            StartInitialLoadingSequence();
         }
 
         public void ShowScreen(string mode)
@@ -459,7 +461,7 @@ namespace QuarantineTp.UI
                         if (_resultRewardTxt != null)
                         {
                             string extra = (firstWin ? " [每日首胜+40]" : "") + (promoted ? $" [段位晋升:{MetaSave.RankName}!]" : "");
-                            _resultRewardTxt.text = $"本局结算：+{earned} 幽票{extra}\n当前段位：{MetaSave.RankName} {FormatRankStars(MetaSave.D.rankStars)}   |   余额：{MetaSave.D.tickets} 幽票";
+                            _resultRewardTxt.text = $"本局结算：+{earned} 荣誉票{extra}\n当前段位：{MetaSave.RankName} {FormatRankStars(MetaSave.D.rankStars)}   |   余额：{MetaSave.D.tickets} 荣誉票";
                         }
                     }
                 }
@@ -511,8 +513,8 @@ namespace QuarantineTp.UI
             // Top Meta-Progression Strip (Rank + Tickets + Daily Stipend)
             var metaBar = CreatePanel(_lobbyScreen.transform, "LobbyMetaBar", new Vector2(0f, 875f), new Vector2(960f, 64f), new Color(0.08f, 0.10f, 0.13f, 0.94f));
             AddOutline(metaBar, new Color(0.56f, 0.44f, 0.24f, 0.85f), 2f);
-            _lobbyRankTxt = CreateText(metaBar.transform, "段位: 逃票新人 ★☆☆", new Vector2(-285f, 0f), new Vector2(340f, 52f), 23, new Color(0.76f, 0.92f, 0.96f), TextAnchor.MiddleLeft, true);
-            _lobbyTicketTxt = CreateText(metaBar.transform, "幽票: 80", new Vector2(45f, 0f), new Vector2(240f, 52f), 25, new Color(1f, 0.88f, 0.42f), TextAnchor.MiddleCenter, true);
+            _lobbyRankTxt = CreateText(metaBar.transform, "段位: 见习乘客 ★☆☆", new Vector2(-285f, 0f), new Vector2(340f, 52f), 23, new Color(0.76f, 0.92f, 0.96f), TextAnchor.MiddleLeft, true);
+            _lobbyTicketTxt = CreateText(metaBar.transform, "荣誉票: 80", new Vector2(45f, 0f), new Vector2(240f, 52f), 25, new Color(1f, 0.88f, 0.42f), TextAnchor.MiddleCenter, true);
             _lobbyStipendBtn = CreateStyledButton(metaBar.transform, "领每日赏金", new Vector2(342f, 0f), new Vector2(226f, 46f), new Color(0.16f, 0.48f, 0.28f), new Color(1f, 0.96f, 0.78f), 21, () =>
             {
                 int amt = MetaSave.ClaimDailyStipend();
@@ -521,7 +523,7 @@ namespace QuarantineTp.UI
                     AudioController.Instance?.PlaySfx("sfx_upgrade", 0.65f);
                     if (_lobbyStatusTxt != null)
                     {
-                        _lobbyStatusTxt.text = $"已领取今日段位赏金 +{amt} 幽票！快去下方【午夜黑市】淘神装！";
+                        _lobbyStatusTxt.text = $"已领取今日段位赏金 +{amt} 荣誉票！快去下方【列车补给站】淘神装！";
                         _lobbyStatusTxt.color = new Color(0.52f, 1f, 0.72f);
                     }
                     RefreshLobbyMetaHud();
@@ -531,7 +533,7 @@ namespace QuarantineTp.UI
 
             // Title & Tagline
             CreateText(_lobbyScreen.transform, GameCatalogClient.GameTitle, new Vector2(0f, 770f), new Vector2(960f, 105f), 72, new Color(0.98f, 0.24f, 0.24f), TextAnchor.MiddleCenter, true);
-            CreateText(_lobbyScreen.transform, "1v6 怪谈列车联机塔防 · 黑市淘装 · 图纸养成 · 攻占车头下车", new Vector2(0f, 694f), new Vector2(960f, 48f), 24, new Color(0.92f, 0.84f, 0.72f), TextAnchor.MiddleCenter);
+            CreateText(_lobbyScreen.transform, "1v6 怪谈列车联机塔防 · 补给站淘装 · 图纸养成 · 攻占车头下车", new Vector2(0f, 694f), new Vector2(960f, 48f), 24, new Color(0.92f, 0.84f, 0.72f), TextAnchor.MiddleCenter);
 
             // Nickname bar
             var nickBar = CreatePanel(_lobbyScreen.transform, "NickBar", new Vector2(0f, -38f), new Vector2(780f, 70f), new Color(0.12f, 0.11f, 0.15f, 0.95f));
@@ -616,13 +618,13 @@ namespace QuarantineTp.UI
             );
             AddOutline(joinFriendBtn.gameObject, new Color(0.35f, 0.65f, 0.95f), 3f);
 
-            _lobbyStatusTxt = CreateText(_lobbyScreen.transform, "提示：每打完一局【3号车黑市】刷新日抛神装，攒幽票去【图纸库】解锁永久黑科技！", new Vector2(0f, -496f), new Vector2(920f, 76f), 22, new Color(0.75f, 0.82f, 0.88f), TextAnchor.MiddleCenter);
+            _lobbyStatusTxt = CreateText(_lobbyScreen.transform, "提示：每打完一局【3号车补给站】刷新日抛神装，攒荣誉票去【图纸库】解锁永久黑科技！", new Vector2(0f, -496f), new Vector2(920f, 76f), 22, new Color(0.75f, 0.82f, 0.88f), TextAnchor.MiddleCenter);
 
             // Bottom Interactive Meta-Shop & Blueprint Vault Dock!
             var bottomTray = CreatePanel(_lobbyScreen.transform, "BottomMetaDock", new Vector2(0f, -728f), new Vector2(960f, 286f), new Color(0.08f, 0.09f, 0.12f, 0.94f));
             AddOutline(bottomTray, new Color(0.42f, 0.36f, 0.28f), 2.5f);
 
-            // Left Card: 3号车 · 午夜黑市 (Daily Shop + 9-Grid Lotto)
+            // Left Card: 3号车 · 列车补给站 (Daily Shop + 9-Grid Lotto)
             var shopCard = CreatePanel(bottomTray.transform, "BlackMarketEntry", new Vector2(-236f, 0f), new Vector2(452f, 248f), new Color(0.14f, 0.11f, 0.10f, 0.98f));
             AddOutline(shopCard, new Color(0.88f, 0.66f, 0.28f), 2.6f);
             var shopBtn = shopCard.AddComponent<Button>();
@@ -636,11 +638,11 @@ namespace QuarantineTp.UI
             mImg.sprite = ResourceBank.GetSprite("npc_merchant_bust");
             mImg.preserveAspect = true;
 
-            CreateText(shopCard.transform, "3号车 · 午夜黑市", new Vector2(78f, 70f), new Vector2(268f, 42f), 28, new Color(1f, 0.86f, 0.42f), TextAnchor.MiddleLeft, true);
+            CreateText(shopCard.transform, "3号车 · 列车补给站", new Vector2(78f, 70f), new Vector2(268f, 42f), 28, new Color(1f, 0.86f, 0.42f), TextAnchor.MiddleLeft, true);
             CreateText(shopCard.transform, "日抛神装 · 免费领 · 9宫格", new Vector2(78f, 24f), new Vector2(268f, 34f), 20, new Color(0.92f, 0.78f, 0.56f), TextAnchor.MiddleLeft);
             _lobbyShopSubTxt = CreateText(shopCard.transform, "今日携行: 主动 0/2 · 被动 0/4", new Vector2(78f, -26f), new Vector2(268f, 40f), 19, new Color(0.55f, 0.98f, 0.72f), TextAnchor.MiddleLeft, true);
             var shopGoTag = CreatePanel(shopCard.transform, "GoTag", new Vector2(76f, -80f), new Vector2(236f, 44f), new Color(0.62f, 0.36f, 0.12f));
-            CreateText(shopGoTag.transform, "进入黑市淘货 ▶", Vector2.zero, new Vector2(228f, 38f), 21, Color.white, TextAnchor.MiddleCenter, true);
+            CreateText(shopGoTag.transform, "进入补给站淘货 ▶", Vector2.zero, new Vector2(228f, 38f), 21, Color.white, TextAnchor.MiddleCenter, true);
             _lobbyLottoDot = CreatePanel(shopCard.transform, "LottoDot", new Vector2(204f, 102f), new Vector2(26f, 26f), new Color(0.96f, 0.18f, 0.20f));
             _lobbyLottoDot.GetComponent<Image>().sprite = ResourceBank.GetCircleSprite();
 
@@ -682,7 +684,7 @@ namespace QuarantineTp.UI
             if (_lobbyRankTxt != null)
                 _lobbyRankTxt.text = $"段位: {MetaSave.RankName} {FormatRankStars(MetaSave.D.rankStars)}";
             if (_lobbyTicketTxt != null)
-                _lobbyTicketTxt.text = $"幽票: {MetaSave.D.tickets}";
+                _lobbyTicketTxt.text = $"荣誉票: {MetaSave.D.tickets}";
             if (_lobbyStipendBtn != null && _lobbyStipendTxt != null)
             {
                 bool canClaim = MetaSave.CanClaimDailyStipend;
@@ -895,7 +897,7 @@ namespace QuarantineTp.UI
                         {
                             var bp = MetaSave.GetBlueprint(rid);
                             int cost = bp != null ? bp.price : 120;
-                            _roleDescTxt.text = $"【{role.name}】尚未解锁！请返回大厅【黑科技图纸库】花费 {cost} 幽票永久解锁。";
+                            _roleDescTxt.text = $"【{role.name}】尚未解锁！请返回大厅【黑科技图纸库】花费 {cost} 荣誉票永久解锁。";
                             return;
                         }
                         MetaSave.D.preferredRole = rid;
@@ -1018,8 +1020,8 @@ namespace QuarantineTp.UI
                     var pasNames = new List<string>();
                     foreach (var id in MetaSave.D.passiveOn) { var sp = MetaSave.GetItem(id); if (sp != null) pasNames.Add(sp.name); }
                     _readyLoadoutTxt.text = (actNames.Count == 0 && pasNames.Count == 0)
-                        ? "今日黑市携行：空（返回大厅逛【午夜黑市】可免费领1件当日神装！）"
-                        : $"今日黑市携行 · 主动:[{(actNames.Count > 0 ? string.Join("、", actNames) : "无")}]  被动:[{(pasNames.Count > 0 ? string.Join("、", pasNames) : "无")}]";
+                        ? "今日补给携行：空（返回大厅逛【列车补给站】可免费领1件当日神装！）"
+                        : $"今日补给携行 · 主动:[{(actNames.Count > 0 ? string.Join("、", actNames) : "无")}]  被动:[{(pasNames.Count > 0 ? string.Join("、", pasNames) : "无")}]";
                 }
                 if (me.isConductorPlayer)
                 {
@@ -1422,7 +1424,7 @@ namespace QuarantineTp.UI
                 else if (me != null && me.isConductorPlayer)
                 {
                     _trainCycleBarBg.color = new Color(0.44f, 0.08f, 0.10f, 0.96f);
-                    _trainCycleBarTxt.text = $"【红雾查票 {state.cycleSec}s】追击逃票乘客，用右下技能砸破包厢门！";
+                    _trainCycleBarTxt.text = $"【红雾查票 {state.cycleSec}s】追击探险乘客，用右下技能砸破包厢门！";
                 }
                 else if (me != null && me.alive && !me.inBed)
                 {
@@ -2026,7 +2028,7 @@ namespace QuarantineTp.UI
             CreateStyledButton(win.transform, "X", new Vector2(415f, 425f), new Vector2(72f, 64f), new Color(0.22f, 0.25f, 0.3f), Color.white, 30, CloseModals);
 
             string[] tabIds = { "basic", "energy", "hitech", "blacktech", "blackmarket" };
-            string[] tabNames = { "基础防卫", "灵能印钞", "符文装置", "专列黑科技", "★今日黑市" };
+            string[] tabNames = { "基础防卫", "能量制币", "符文装置", "专列黑科技", "★今日限定" };
             for (int i = 0; i < tabIds.Length; i++)
             {
                 string tid = tabIds[i];
@@ -2124,9 +2126,9 @@ namespace QuarantineTp.UI
                     unlocked = me?.passiveItems != null && !string.IsNullOrEmpty(spec.requiresPassiveItem) &&
                                System.Array.IndexOf(me.passiveItems, spec.requiresPassiveItem) >= 0;
                     var mSpec = MetaSave.GetItem(spec.requiresPassiveItem);
-                    string reqName = mSpec != null ? mSpec.name : "黑市神装";
-                    lockedBtnText = "未携带\n3号车黑市";
-                    lockedToast = $"【{spec.name}】为今日黑市限定奇观！请回大厅3号车黑市淘【{reqName}】携带入局解锁！";
+                    string reqName = mSpec != null ? mSpec.name : "补给神装";
+                    lockedBtnText = "未携带\n3号车补给站";
+                    lockedToast = $"【{spec.name}】为今日限定奇观！请回大厅3号车补给站淘【{reqName}】携带入局解锁！";
                 }
                 else
                 {
@@ -2134,7 +2136,7 @@ namespace QuarantineTp.UI
                     var bpInfo = MetaSave.GetBlueprint(spec.typeId);
                     int bpPrice = bpInfo != null ? bpInfo.price : 99;
                     lockedBtnText = $"未解锁\n图纸库{bpPrice}票";
-                    lockedToast = $"【{spec.name}】需回大厅【黑科技图纸库】花费 {bpPrice} 幽票永久解锁！";
+                    lockedToast = $"【{spec.name}】需回大厅【黑科技图纸库】花费 {bpPrice} 荣誉票永久解锁！";
                 }
 
                 Color cardBg = isBmTab
@@ -2408,9 +2410,9 @@ namespace QuarantineTp.UI
 
             var rewardBox = CreatePanel(_resultScreen.transform, "RewardCard", new Vector2(0f, -46f), new Vector2(880f, 122f), new Color(0.12f, 0.13f, 0.17f, 0.96f));
             AddOutline(rewardBox, new Color(0.92f, 0.72f, 0.28f), 2.5f);
-            _resultRewardTxt = CreateText(rewardBox.transform, "本局结算：+0 幽票", Vector2.zero, new Vector2(840f, 104f), 26, new Color(1f, 0.90f, 0.48f), TextAnchor.MiddleCenter, true);
+            _resultRewardTxt = CreateText(rewardBox.transform, "本局结算：+0 荣誉票", Vector2.zero, new Vector2(840f, 104f), 26, new Color(1f, 0.90f, 0.48f), TextAnchor.MiddleCenter, true);
 
-            var shopCtaBtn = CreateStyledButton(_resultScreen.transform, "★ 逛 3 号车黑市（已刷新新货！）", new Vector2(0f, -206f), new Vector2(640f, 102f), new Color(0.68f, 0.38f, 0.10f), new Color(1f, 0.96f, 0.78f), 31, () =>
+            var shopCtaBtn = CreateStyledButton(_resultScreen.transform, "★ 逛 3 号车补给站（已刷新新货！）", new Vector2(0f, -206f), new Vector2(640f, 102f), new Color(0.68f, 0.38f, 0.10f), new Color(1f, 0.96f, 0.78f), 31, () =>
             {
                 MultiplayerManager.Instance.LeaveRoom();
                 QuarantineWorldController.Instance?.ClearWorld();
@@ -2580,7 +2582,7 @@ namespace QuarantineTp.UI
             });
 
             // Legend micro-footer inside minimap bottom
-            CreateText(_minimapBody.transform, "绿:我  青:友  红:鬼", new Vector2(6f, -102f), new Vector2(154f, 18f), 12, new Color(0.68f, 0.78f, 0.82f, 0.78f), TextAnchor.MiddleCenter);
+            CreateText(_minimapBody.transform, "绿:我  青:友  红:守卫", new Vector2(6f, -102f), new Vector2(154f, 18f), 12, new Color(0.68f, 0.78f, 0.82f, 0.78f), TextAnchor.MiddleCenter);
 
             // Pooled Tactical Overlay Icons inside _minimapViewport
             // A) Home Room Indicator ("家" + emerald ring)
@@ -3240,8 +3242,8 @@ namespace QuarantineTp.UI
                         ? (builtLvl > 0 ? new Color(0.14f, 0.58f, 0.34f, 0.98f) : new Color(0.80f, 0.52f, 0.10f, 0.98f))
                         : new Color(0.14f, 0.44f, 0.62f, 0.96f);
                     string tipTag = isBuildable
-                        ? (builtLvl > 0 ? $"[包厢已建成 Lv.{builtLvl} · 点建筑可继续升级]" : "[今日黑市限定 · 点包厢地板+→今日黑市建造]")
-                        : "[随身黑市神装 · 本局已生效]";
+                        ? (builtLvl > 0 ? $"[包厢已建成 Lv.{builtLvl} · 点建筑可继续升级]" : "[今日限定 · 点包厢地板+→今日补给建造]")
+                        : "[随身补给神装 · 本局已生效]";
                     Color tipTagCol = isBuildable
                         ? (builtLvl > 0 ? new Color(0.42f, 0.98f, 0.66f) : new Color(1f, 0.84f, 0.32f))
                         : new Color(0.46f, 0.88f, 1f);

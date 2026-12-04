@@ -69,7 +69,10 @@ public static class WeixinMiniGameBuilder
         conf.ProjectConf.Orientation = WXScreenOritation.Portrait;
         conf.ProjectConf.relativeDST = RelativeExportDir;
         conf.ProjectConf.DST = exportAbsDir;
-        conf.ProjectConf.bgImageSrc = WXConvertCore.defaultImgSrc;
+        string customSplash = "Assets/Editor/wx_splash_bg.jpg";
+        conf.ProjectConf.bgImageSrc = File.Exists(Path.Combine(projectRoot, customSplash))
+            ? customSplash
+            : WXConvertCore.defaultImgSrc;
         // assetLoadType = 1 => "小游戏包内" (all first-bundle data packed inside minigame subpackage, zero external CDN needed!)
         conf.ProjectConf.assetLoadType = 1;
         conf.ProjectConf.compressDataPackage = true;
@@ -119,8 +122,11 @@ public static class WeixinMiniGameBuilder
                 w = (hdr[16] << 24) | (hdr[17] << 16) | (hdr[18] << 8) | hdr[19];
             }
 
-            float targetPpu = (fname.StartsWith("tile_") || fname.StartsWith("decal_")) ? Mathf.Max(64f, w) : 256f;
-            var targetComp = TextureImporterCompression.Uncompressed;
+            bool isFullScreenPoster = fname == "ui_loading_bg";
+            float targetPpu = isFullScreenPoster ? 100f : ((fname.StartsWith("tile_") || fname.StartsWith("decal_")) ? Mathf.Max(64f, w) : 256f);
+            var targetComp = isFullScreenPoster ? TextureImporterCompression.CompressedHQ : TextureImporterCompression.Uncompressed;
+            bool targetAlpha = !isFullScreenPoster;
+            int minMaxSize = isFullScreenPoster ? 2048 : 1024;
 
             bool dirty = false;
             if (ti.textureType != TextureImporterType.Sprite) { ti.textureType = TextureImporterType.Sprite; dirty = true; }
@@ -128,10 +134,10 @@ public static class WeixinMiniGameBuilder
             if (Mathf.Abs(ti.spritePixelsToUnits - targetPpu) > 0.1f) { ti.spritePixelsToUnits = targetPpu; dirty = true; }
             if (ti.mipmapEnabled) { ti.mipmapEnabled = false; dirty = true; }
             if (ti.filterMode != FilterMode.Bilinear) { ti.filterMode = FilterMode.Bilinear; dirty = true; }
-            if (!ti.alphaIsTransparency) { ti.alphaIsTransparency = true; dirty = true; }
+            if (ti.alphaIsTransparency != targetAlpha) { ti.alphaIsTransparency = targetAlpha; dirty = true; }
             if (ti.crunchedCompression) { ti.crunchedCompression = false; dirty = true; }
             if (ti.textureCompression != targetComp) { ti.textureCompression = targetComp; dirty = true; }
-            if (ti.maxTextureSize < 1024) { ti.maxTextureSize = 1024; dirty = true; }
+            if (ti.maxTextureSize < minMaxSize) { ti.maxTextureSize = minMaxSize; dirty = true; }
 
             // Clear any WebGL/WeixinMiniGame low-res platform override that could downscale or crunch!
             foreach (string plat in new[] { "WebGL", "WeixinMiniGame" })

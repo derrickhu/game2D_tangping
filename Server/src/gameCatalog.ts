@@ -60,9 +60,9 @@ export interface TicketChipDef {
 export const PASSENGER_ROLES: PassengerRoleDef[] = [
   {
     roleId: "scavenger",
-    name: "资深逃票客",
-    badge: "逃票",
-    desc: "移速+25%，站台搜刮+40%，开局自带1张【假乘务证】",
+    name: "列车探险家",
+    badge: "探险",
+    desc: "移速+25%，站台搜刮+40%，开局自带1张【特许通行证】",
   },
   {
     roleId: "mechanic",
@@ -78,8 +78,8 @@ export const PASSENGER_ROLES: PassengerRoleDef[] = [
   },
   {
     roleId: "medium",
-    name: "民俗通灵师",
-    badge: "通灵",
+    name: "符文机械师",
+    badge: "符文",
     desc: "天生+1灵能电力/s，建造符文与黑科技装置耗资-15%",
   },
 ];
@@ -96,7 +96,7 @@ export const TRAIN_RULES: TrainRuleDef[] = [
   {
     ruleId: "rule_quiet",
     title: "守则01·深夜禁喧哗",
-    broadcastText: "【守则01】隧道查票严禁喧哗！可熄灯装睡护门，持假证可亮证反薅！",
+    broadcastText: "【守则01】隧道查票严禁喧哗！可熄灯装睡护门，持通行证可亮证反薅！",
     obeyBtnLabel: "熄灯装睡\n(回血减伤)",
     reverseBtnLabel: "亮证反薅!\n(爆200币)",
   },
@@ -127,11 +127,11 @@ export const TICKET_CHIPS: TicketChipDef[] = [
   { chipId: "chip_bed_boost", name: "软卧金票", rarity: "blue", desc: "卧铺每秒产出的列车币永久 +35%" },
   { chipId: "chip_turret_spd", name: "发条齿轮", rarity: "blue", desc: "名下所有炮台与蒸汽阀攻击速度 +25%" },
   { chipId: "chip_door_fort", name: "铆钉封条", rarity: "blue", desc: "立即恢复满房门血量，且房门最大血量 +35%" },
-  { chipId: "chip_runner", name: "逃票滑板", rarity: "purple", desc: "走廊移速 +30%，每次搜刮补给箱额外送1张【假乘务证】" },
+  { chipId: "chip_runner", name: "疾风滑板", rarity: "purple", desc: "走廊移速 +30%，每次搜刮补给箱额外送1张【特许通行证】" },
   { chipId: "chip_thunder", name: "五雷符印", rarity: "purple", desc: "炮台每次命中额外附带 22 点雷电真实伤害并微弱麻痹" },
-  { chipId: "chip_vamp_door", name: "噬魂门环", rarity: "purple", desc: "乘务长每次砸本包厢门都会受到门等级×35的反震伤害" },
+  { chipId: "chip_vamp_door", name: "反震门环", rarity: "purple", desc: "乘务长每次砸本包厢门都会受到门等级×35的反震伤害" },
   { chipId: "chip_power_surge", name: "永动电枢", rarity: "purple", desc: "立刻获得 +80 灵能电力，且所有发电设施产量 +45%" },
-  { chipId: "chip_vip_pass", name: "列车长金章", rarity: "gold", desc: "立刻获得 +260 列车币与 2 张【假乘务证】，全塔暴击伤害 +35%" },
+  { chipId: "chip_vip_pass", name: "列车长金章", rarity: "gold", desc: "立刻获得 +260 列车币与 2 张【特许通行证】，全塔暴击伤害 +35%" },
   { chipId: "chip_dual_soul", name: "同车共命契", rarity: "gold", desc: "全包厢炮台射程 +1.5 格，且每秒自动恢复房门 2.5% 生命" },
 ];
 
@@ -139,7 +139,7 @@ export const BED_LEVELS: LevelUpgradeDef[] = [
   { level: 1, name: "绿皮硬卧铺 Lv.1", costGold: 0, costPower: 0, goldPerSec: 2 },
   { level: 2, name: "绒布软卧铺 Lv.2", costGold: 25, costPower: 0, goldPerSec: 4 },
   { level: 3, name: "安神檀香铺 Lv.3", costGold: 50, costPower: 0, reqDoorLevel: 2, goldPerSec: 8 },
-  { level: 4, name: "镇魂符文铺 Lv.4", costGold: 100, costPower: 0, reqDoorLevel: 3, goldPerSec: 16 },
+  { level: 4, name: "守护符文铺 Lv.4", costGold: 100, costPower: 0, reqDoorLevel: 3, goldPerSec: 16 },
   { level: 5, name: "灵能锚定舱 Lv.5", costGold: 200, costPower: 30, reqDoorLevel: 4, goldPerSec: 32 },
   { level: 6, name: "因果免检舱 Lv.6", costGold: 400, costPower: 80, reqDoorLevel: 5, goldPerSec: 64 },
   { level: 7, name: "头等专列王座 Lv.7", costGold: 800, costPower: 200, reqDoorLevel: 6, goldPerSec: 128 },
@@ -170,7 +170,7 @@ export const BUILDING_DEFS: Record<string, BuildingCategoryItem> = {
       { level: 3, name: "三管猎魔炮 Lv.3", costGold: 32, costPower: 0, damage: 28, range: 5.3, fireInterval: 0.75 },
       { level: 4, name: "暴风加特林 Lv.4", costGold: 64, costPower: 15, damage: 62, range: 5.7, fireInterval: 0.65 },
       { level: 5, name: "赤焰火神炮 Lv.5", costGold: 128, costPower: 40, damage: 135, range: 6.1, fireInterval: 0.58 },
-      { level: 6, name: "镇魂磁轨炮 Lv.6", costGold: 256, costPower: 90, damage: 290, range: 6.7, fireInterval: 0.52 },
+      { level: 6, name: "星能磁轨炮 Lv.6", costGold: 256, costPower: 90, damage: 290, range: 6.7, fireInterval: 0.52 },
       { level: 7, name: "破妄电磁主炮 Lv.7", costGold: 512, costPower: 200, damage: 620, range: 7.4, fireInterval: 0.46 },
     ],
   },
@@ -213,13 +213,13 @@ export const BUILDING_DEFS: Record<string, BuildingCategoryItem> = {
   ore_miner: {
     typeId: "ore_miner",
     category: "energy",
-    name: "车票印钞机",
+    name: "车票制币机",
     desc: "利用富余灵能自动印制高面额列车币(限3座)",
     maxPerRoom: 3,
     levels: [
       { level: 1, name: "旧票复刻机 Lv.1", costGold: 0, costPower: 45, goldPerSec: 6 },
       { level: 2, name: "金票精炼炉 Lv.2", costGold: 0, costPower: 110, goldPerSec: 16 },
-      { level: 3, name: "因果印钞机 Lv.3", costGold: 0, costPower: 240, goldPerSec: 40 },
+      { level: 3, name: "因果制币机 Lv.3", costGold: 0, costPower: 240, goldPerSec: 40 },
     ],
   },
   repair_bench: {
@@ -236,11 +236,11 @@ export const BUILDING_DEFS: Record<string, BuildingCategoryItem> = {
   emp_slow: {
     typeId: "emp_slow",
     category: "hitech",
-    name: "镇魂减速灯",
+    name: "磁暴减速灯",
     desc: "释放幽蓝力场，降低门外乘务长 35% 攻速与移速(限1座)",
     maxPerRoom: 1,
     levels: [
-      { level: 1, name: "镇魂号志灯 Lv.1", costGold: 0, costPower: 60, range: 5.0, slowPct: 0.35 },
+      { level: 1, name: "磁暴号志灯 Lv.1", costGold: 0, costPower: 60, range: 5.0, slowPct: 0.35 },
       { level: 2, name: "定身磁暴塔 Lv.2", costGold: 0, costPower: 150, range: 6.2, slowPct: 0.50 },
     ],
   },
@@ -248,7 +248,7 @@ export const BUILDING_DEFS: Record<string, BuildingCategoryItem> = {
     typeId: "paper_decoy",
     category: "hitech",
     name: "替身纸人桩",
-    desc: "【保命神器】包厢门濒临破碎时自动替死爆裂，秒回60%门血并震飞乘务长(限1座)",
+    desc: "【保命神器】包厢门濒临破碎时自动替身爆裂，秒回60%门血并震飞乘务长(限1座)",
     maxPerRoom: 1,
     levels: [
       { level: 1, name: "替身纸人桩 Lv.1", costGold: 90, costPower: 45, reviveDoorPct: 0.60 },
@@ -278,13 +278,13 @@ export const BUILDING_DEFS: Record<string, BuildingCategoryItem> = {
     ],
   },
   // =========================================================================
-  // 今日黑市限定奇观建筑（携带对应黑市神装入局即解锁，可在包厢内建造并培养至 Lv.3！）
+  // 今日限定奇观建筑（携带对应补给神装入局即解锁，可在包厢内建造并培养至 Lv.3！）
   // =========================================================================
   bm_gold_clock: {
     typeId: "bm_gold_clock",
     category: "blackmarket",
     name: "老站长镀金钟",
-    desc: "【黑市限定·可升Lv.3】独立产列车币，并使同包厢卧铺产币大幅暴涨(限1座)",
+    desc: "【今日限定·可升Lv.3】独立产列车币，并使同包厢卧铺产币大幅暴涨(限1座)",
     maxPerRoom: 1,
     requiresPassiveItem: "pas_gold_watch",
     levels: [
@@ -296,25 +296,25 @@ export const BUILDING_DEFS: Record<string, BuildingCategoryItem> = {
   bm_spirit_bell: {
     typeId: "bm_spirit_bell",
     category: "blackmarket",
-    name: "聚灵招魂铃",
-    desc: "【黑市限定·可升Lv.3】独立产灵能电力，并增幅全包厢所有发电设施产量(限1座)",
+    name: "聚能引电铃",
+    desc: "【今日限定·可升Lv.3】独立产灵能电力，并增幅全包厢所有发电设施产量(限1座)",
     maxPerRoom: 1,
     requiresPassiveItem: "pas_spirit_bell",
     levels: [
-      { level: 1, name: "聚灵招魂铃 Lv.1", costGold: 30, costPower: 0, powerPerSec: 3, powerAuraPct: 0.15 },
-      { level: 2, name: "幽魂引电钟 Lv.2", costGold: 90, costPower: 0, powerPerSec: 8, powerAuraPct: 0.25 },
-      { level: 3, name: "通灵镇魂铃 Lv.3", costGold: 220, costPower: 0, powerPerSec: 18, powerAuraPct: 0.45 },
+      { level: 1, name: "聚能引电铃 Lv.1", costGold: 30, costPower: 0, powerPerSec: 3, powerAuraPct: 0.15 },
+      { level: 2, name: "高能引电钟 Lv.2", costGold: 90, costPower: 0, powerPerSec: 8, powerAuraPct: 0.25 },
+      { level: 3, name: "高能引电铃 Lv.3", costGold: 220, costPower: 0, powerPerSec: 18, powerAuraPct: 0.45 },
     ],
   },
   bm_flare_cannon: {
     typeId: "bm_flare_cannon",
     category: "blackmarket",
-    name: "鬼火信号炮",
-    desc: "【黑市限定·可升Lv.3】发射青橙双色鬼火炮弹，乘务长血量<50%时触发斩杀暴击(限2座)",
+    name: "蓝焰信号炮",
+    desc: "【今日限定·可升Lv.3】发射青橙双色蓝焰炮弹，乘务长血量<50%时触发斩杀暴击(限2座)",
     maxPerRoom: 2,
     requiresPassiveItem: "pas_flare_gun",
     levels: [
-      { level: 1, name: "鬼火信号炮 Lv.1", costGold: 28, costPower: 0, damage: 16, range: 5.8, fireInterval: 0.78, executeBonusPct: 0.50 },
+      { level: 1, name: "蓝焰信号炮 Lv.1", costGold: 28, costPower: 0, damage: 16, range: 5.8, fireInterval: 0.78, executeBonusPct: 0.50 },
       { level: 2, name: "焚煞信号臼 Lv.2", costGold: 88, costPower: 15, damage: 48, range: 6.5, fireInterval: 0.68, executeBonusPct: 0.65 },
       { level: 3, name: "诛邪红雾炮 Lv.3", costGold: 210, costPower: 55, damage: 135, range: 7.4, fireInterval: 0.58, executeBonusPct: 0.85 },
     ],
@@ -323,7 +323,7 @@ export const BUILDING_DEFS: Record<string, BuildingCategoryItem> = {
     typeId: "bm_rivet_wall",
     category: "blackmarket",
     name: "铜皮铆钉强化台",
-    desc: "【黑市限定·可升Lv.3】大幅拔高包厢门血量上限，并永久减免砸门伤害(限1座)",
+    desc: "【今日限定·可升Lv.3】大幅拔高包厢门血量上限，并永久减免砸门伤害(限1座)",
     maxPerRoom: 1,
     requiresPassiveItem: "pas_rivet_box",
     levels: [
@@ -335,14 +335,14 @@ export const BUILDING_DEFS: Record<string, BuildingCategoryItem> = {
   bm_paper_altar: {
     typeId: "bm_paper_altar",
     category: "blackmarket",
-    name: "千纸替身祭坛",
-    desc: "【黑市限定·可升Lv.3】可充能替死神坛！破门瞬间自动免死回血并震退乘务长(限1座)",
+    name: "千纸替身台",
+    desc: "【今日限定·可升Lv.3】可充能替身神台！破门瞬间自动免死回血并震退乘务长(限1座)",
     maxPerRoom: 1,
     requiresPassiveItem: "pas_paper_bag",
     levels: [
-      { level: 1, name: "千纸替身坛 Lv.1", costGold: 35, costPower: 0, reviveDoorPct: 0.65, reviveCdSec: 45 },
-      { level: 2, name: "朱印替死坛 Lv.2", costGold: 110, costPower: 25, reviveDoorPct: 0.80, reviveCdSec: 32 },
-      { level: 3, name: "镇魂不灭坛 Lv.3", costGold: 260, costPower: 70, reviveDoorPct: 0.95, reviveCdSec: 22 },
+      { level: 1, name: "千纸替身台 Lv.1", costGold: 35, costPower: 0, reviveDoorPct: 0.65, reviveCdSec: 45 },
+      { level: 2, name: "朱印替身台 Lv.2", costGold: 110, costPower: 25, reviveDoorPct: 0.80, reviveCdSec: 32 },
+      { level: 3, name: "金印替身台 Lv.3", costGold: 260, costPower: 70, reviveDoorPct: 0.95, reviveCdSec: 22 },
     ],
   },
 };

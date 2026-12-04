@@ -64,8 +64,8 @@ namespace QuarantineTp.Core
         {
             new PassengerRoleSpec { roleId = "mechanic", name = "铁道机械师", badge = "机械", desc = "【初始职业】包厢门血量+25% · 封门冷却缩短30%且附带护盾" },
             new PassengerRoleSpec { roleId = "guard", name = "退役押车员", badge = "押车", desc = "所有武器伤害+20% · 封门技能同步触发全塔狂暴" },
-            new PassengerRoleSpec { roleId = "medium", name = "民俗通灵师", badge = "通灵", desc = "自带+1电力/s · 符文与黑科技装置造价降低15%" },
-            new PassengerRoleSpec { roleId = "scavenger", name = "资深逃票客", badge = "逃票", desc = "移速+25% · 搜刮提速+40% · 宝箱爆【假乘务证】概率翻倍" },
+            new PassengerRoleSpec { roleId = "medium", name = "符文机械师", badge = "符文", desc = "自带+1电力/s · 符文与黑科技装置造价降低15%" },
+            new PassengerRoleSpec { roleId = "scavenger", name = "列车探险家", badge = "探险", desc = "移速+25% · 搜刮提速+40% · 宝箱爆【特许通行证】概率翻倍" },
         };
 
         public static readonly TicketChipSpec[] TicketChips = new[]
@@ -73,11 +73,11 @@ namespace QuarantineTp.Core
             new TicketChipSpec { chipId = "chip_bed_boost", name = "软卧金票", rarity = "blue", elemTag = "金", elemColor = new Color(0.86f, 0.62f, 0.14f), desc = "因果卧铺每秒产出的\n列车币永久 +35%" },
             new TicketChipSpec { chipId = "chip_turret_spd", name = "发条齿轮", rarity = "blue", elemTag = "速", elemColor = new Color(0.20f, 0.58f, 0.86f), desc = "名下所有炮台与蒸汽阀\n攻击速度 +25%" },
             new TicketChipSpec { chipId = "chip_door_fort", name = "铆钉封条", rarity = "blue", elemTag = "固", elemColor = new Color(0.32f, 0.64f, 0.44f), desc = "立即回满包厢门血量\n门最大血量永久 +35%" },
-            new TicketChipSpec { chipId = "chip_runner", name = "逃票滑板", rarity = "purple", elemTag = "风", elemColor = new Color(0.18f, 0.68f, 0.66f), desc = "过道移速 +30%\n搜刮必爆【免检金章】" },
+            new TicketChipSpec { chipId = "chip_runner", name = "疾风滑板", rarity = "purple", elemTag = "风", elemColor = new Color(0.18f, 0.68f, 0.66f), desc = "过道移速 +30%\n搜刮必爆【免检金章】" },
             new TicketChipSpec { chipId = "chip_thunder", name = "五雷符印", rarity = "purple", elemTag = "雷", elemColor = new Color(0.84f, 0.56f, 0.12f), desc = "包厢武器每次命中\n额外附带 22 点雷电真伤" },
-            new TicketChipSpec { chipId = "chip_vamp_door", name = "噬魂门环", rarity = "purple", elemTag = "煞", elemColor = new Color(0.82f, 0.24f, 0.20f), desc = "乘务长每次砸门都会受\n门等级×35 点反震伤害" },
+            new TicketChipSpec { chipId = "chip_vamp_door", name = "反震门环", rarity = "purple", elemTag = "煞", elemColor = new Color(0.82f, 0.24f, 0.20f), desc = "乘务长每次砸门都会受\n门等级×35 点反震伤害" },
             new TicketChipSpec { chipId = "chip_power_surge", name = "永动电枢", rarity = "purple", elemTag = "电", elemColor = new Color(0.22f, 0.56f, 0.92f), desc = "立刻获得 +80 灵能电力\n所有受电箱产量 +45%" },
-            new TicketChipSpec { chipId = "chip_vip_pass", name = "列车长金章", rarity = "gold", elemTag = "皇", elemColor = new Color(0.88f, 0.62f, 0.12f), desc = "即获 260 币与 2 张假证\n全包厢武器伤害 +35%" },
+            new TicketChipSpec { chipId = "chip_vip_pass", name = "列车长金章", rarity = "gold", elemTag = "皇", elemColor = new Color(0.88f, 0.62f, 0.12f), desc = "即获 260 币与 2 张通行证\n全包厢武器伤害 +35%" },
             new TicketChipSpec { chipId = "chip_dual_soul", name = "同车共命契", rarity = "gold", elemTag = "契", elemColor = new Color(0.76f, 0.28f, 0.72f), desc = "全包厢武器射程 +1.5 格\n每秒修复门 2.5% 血量" },
         };
 
@@ -86,7 +86,7 @@ namespace QuarantineTp.Core
             new LevelInfo { level = 1, name = "绿皮硬卧铺 Lv.1", costGold = 0, costPower = 0, reqDoorLevel = 0, statSummary = "生产: 2列车币/s" },
             new LevelInfo { level = 2, name = "绒布软卧铺 Lv.2", costGold = 25, costPower = 0, reqDoorLevel = 0, statSummary = "生产: 4列车币/s" },
             new LevelInfo { level = 3, name = "安神檀香铺 Lv.3", costGold = 50, costPower = 0, reqDoorLevel = 2, statSummary = "生产: 8列车币/s (送车票刻印)" },
-            new LevelInfo { level = 4, name = "镇魂符文铺 Lv.4", costGold = 100, costPower = 0, reqDoorLevel = 3, statSummary = "生产: 16列车币/s" },
+            new LevelInfo { level = 4, name = "守护符文铺 Lv.4", costGold = 100, costPower = 0, reqDoorLevel = 3, statSummary = "生产: 16列车币/s" },
             new LevelInfo { level = 5, name = "灵能锚定舱 Lv.5", costGold = 200, costPower = 30, reqDoorLevel = 4, statSummary = "生产: 32列车币/s (送车票刻印)" },
             new LevelInfo { level = 6, name = "因果免检舱 Lv.6", costGold = 400, costPower = 80, reqDoorLevel = 5, statSummary = "生产: 64列车币/s" },
             new LevelInfo { level = 7, name = "头等专列王座 Lv.7", costGold = 800, costPower = 200, reqDoorLevel = 6, statSummary = "生产: 128列车币/s" },
@@ -122,7 +122,7 @@ namespace QuarantineTp.Core
                     new LevelInfo { level = 3, name = "三管猎魔炮 Lv.3", costGold = 32, costPower = 0, statSummary = "攻击力: 28  射程: 5.3" },
                     new LevelInfo { level = 4, name = "暴风加特林 Lv.4", costGold = 64, costPower = 15, statSummary = "攻击力: 62  射程: 5.7" },
                     new LevelInfo { level = 5, name = "赤焰火神炮 Lv.5", costGold = 128, costPower = 40, statSummary = "攻击力: 135 射程: 6.1" },
-                    new LevelInfo { level = 6, name = "镇魂磁轨炮 Lv.6", costGold = 256, costPower = 90, statSummary = "攻击力: 290 射程: 6.7" },
+                    new LevelInfo { level = 6, name = "星能磁轨炮 Lv.6", costGold = 256, costPower = 90, statSummary = "攻击力: 290 射程: 6.7" },
                     new LevelInfo { level = 7, name = "破妄电磁主炮 Lv.7", costGold = 512, costPower = 200, statSummary = "攻击力: 620 射程: 7.4" },
                 }
             },
@@ -175,7 +175,7 @@ namespace QuarantineTp.Core
             {
                 typeId = "ore_miner",
                 category = "energy",
-                name = "车票印钞机",
+                name = "车票制币机",
                 desc = "消耗富余灵能自动印制高面额列车币(限3座)",
                 spriteKey = "miner_lv1",
                 maxPerRoom = 3,
@@ -183,7 +183,7 @@ namespace QuarantineTp.Core
                 {
                     new LevelInfo { level = 1, name = "旧票复刻机 Lv.1", costGold = 0, costPower = 45, statSummary = "生产: 6 列车币/s" },
                     new LevelInfo { level = 2, name = "金票精炼炉 Lv.2", costGold = 0, costPower = 110, statSummary = "生产: 16 列车币/s" },
-                    new LevelInfo { level = 3, name = "因果印钞机 Lv.3", costGold = 0, costPower = 240, statSummary = "生产: 40 列车币/s" },
+                    new LevelInfo { level = 3, name = "因果制币机 Lv.3", costGold = 0, costPower = 240, statSummary = "生产: 40 列车币/s" },
                 }
             },
             new BuildingSpec
@@ -204,13 +204,13 @@ namespace QuarantineTp.Core
             {
                 typeId = "emp_slow",
                 category = "hitech",
-                name = "镇魂减速灯",
+                name = "磁暴减速灯",
                 desc = "幽蓝光场降低门外乘务长35%攻速与移速(限1座)",
                 spriteKey = "emp_lv1",
                 maxPerRoom = 1,
                 levels = new[]
                 {
-                    new LevelInfo { level = 1, name = "镇魂号志灯 Lv.1", costGold = 0, costPower = 60, statSummary = "减速: 35%  范围: 5格" },
+                    new LevelInfo { level = 1, name = "磁暴号志灯 Lv.1", costGold = 0, costPower = 60, statSummary = "减速: 35%  范围: 5格" },
                     new LevelInfo { level = 2, name = "定身磁暴塔 Lv.2", costGold = 0, costPower = 150, statSummary = "减速: 50%  范围: 6.2格" },
                 }
             },
@@ -219,7 +219,7 @@ namespace QuarantineTp.Core
                 typeId = "paper_decoy",
                 category = "hitech",
                 name = "替身纸人桩",
-                desc = "【挡死神器】门破瞬间自动替死爆裂，秒回60%门血(限1座)",
+                desc = "【挡死神器】门破瞬间自动替身爆裂，秒回60%门血(限1座)",
                 spriteKey = "bld_decoy_1",
                 maxPerRoom = 1,
                 levels = new[]
@@ -256,7 +256,7 @@ namespace QuarantineTp.Core
                     new LevelInfo { level = 2, name = "天眼歼灭者 Lv.2", costGold = 340, costPower = 150, statSummary = "攻击: 145 射程: 9.8 (+偷币)" },
                 }
             },
-            // 今日黑市限定可建造奇观建筑（携带对应黑市神装入局即解锁，可升至 Lv.3）
+            // 今日限定可建造奇观建筑（携带对应补给神装入局即解锁，可升至 Lv.3）
             new BuildingSpec
             {
                 typeId = "bm_gold_clock",
@@ -277,30 +277,30 @@ namespace QuarantineTp.Core
             {
                 typeId = "bm_spirit_bell",
                 category = "blackmarket",
-                name = "聚灵招魂铃",
+                name = "聚能引电铃",
                 desc = "独立产灵能电力并增幅全厢所有发电设备(限1座)",
                 spriteKey = "bm_spirit_bell",
                 maxPerRoom = 1,
                 requiresPassiveItem = "pas_spirit_bell",
                 levels = new[]
                 {
-                    new LevelInfo { level = 1, name = "聚灵招魂铃 Lv.1", costGold = 30, costPower = 0, statSummary = "产电 +3/s  全厢发电 +15%" },
-                    new LevelInfo { level = 2, name = "幽魂引电钟 Lv.2", costGold = 90, costPower = 0, statSummary = "产电 +8/s  全厢发电 +25%" },
-                    new LevelInfo { level = 3, name = "通灵镇魂铃 Lv.3", costGold = 220, costPower = 0, statSummary = "产电 +18/s 全厢发电 +45%" },
+                    new LevelInfo { level = 1, name = "聚能引电铃 Lv.1", costGold = 30, costPower = 0, statSummary = "产电 +3/s  全厢发电 +15%" },
+                    new LevelInfo { level = 2, name = "高能引电钟 Lv.2", costGold = 90, costPower = 0, statSummary = "产电 +8/s  全厢发电 +25%" },
+                    new LevelInfo { level = 3, name = "高能引电铃 Lv.3", costGold = 220, costPower = 0, statSummary = "产电 +18/s 全厢发电 +45%" },
                 }
             },
             new BuildingSpec
             {
                 typeId = "bm_flare_cannon",
                 category = "blackmarket",
-                name = "鬼火信号炮",
-                desc = "青橙双色鬼火远射，Boss半血以下触发斩杀暴击(限2座)",
+                name = "蓝焰信号炮",
+                desc = "青橙双色蓝焰远射，Boss半血以下触发斩杀暴击(限2座)",
                 spriteKey = "bm_flare_cannon",
                 maxPerRoom = 2,
                 requiresPassiveItem = "pas_flare_gun",
                 levels = new[]
                 {
-                    new LevelInfo { level = 1, name = "鬼火信号炮 Lv.1", costGold = 28, costPower = 0, statSummary = "攻击: 16  射程: 5.8 (斩杀+50%)" },
+                    new LevelInfo { level = 1, name = "蓝焰信号炮 Lv.1", costGold = 28, costPower = 0, statSummary = "攻击: 16  射程: 5.8 (斩杀+50%)" },
                     new LevelInfo { level = 2, name = "焚煞信号臼 Lv.2", costGold = 88, costPower = 15, statSummary = "攻击: 48  射程: 6.5 (斩杀+65%)" },
                     new LevelInfo { level = 3, name = "诛邪红雾炮 Lv.3", costGold = 210, costPower = 55, statSummary = "攻击: 135 射程: 7.4 (斩杀+85%)" },
                 }
@@ -325,16 +325,16 @@ namespace QuarantineTp.Core
             {
                 typeId = "bm_paper_altar",
                 category = "blackmarket",
-                name = "千纸替身祭坛",
+                name = "千纸替身台",
                 desc = "可充能免死神坛！破门瞬间回血并震退乘务长(限1座)",
                 spriteKey = "bm_paper_altar",
                 maxPerRoom = 1,
                 requiresPassiveItem = "pas_paper_bag",
                 levels = new[]
                 {
-                    new LevelInfo { level = 1, name = "千纸替身坛 Lv.1", costGold = 35, costPower = 0, statSummary = "破门回血 65% (充能45s)" },
-                    new LevelInfo { level = 2, name = "朱印替死坛 Lv.2", costGold = 110, costPower = 25, statSummary = "破门回血 80% (充能32s)" },
-                    new LevelInfo { level = 3, name = "镇魂不灭坛 Lv.3", costGold = 260, costPower = 70, statSummary = "回血95%+震退 (充能22s)" },
+                    new LevelInfo { level = 1, name = "千纸替身台 Lv.1", costGold = 35, costPower = 0, statSummary = "破门回血 65% (充能45s)" },
+                    new LevelInfo { level = 2, name = "朱印替身台 Lv.2", costGold = 110, costPower = 25, statSummary = "破门回血 80% (充能32s)" },
+                    new LevelInfo { level = 3, name = "金印替身台 Lv.3", costGold = 260, costPower = 70, statSummary = "回血95%+震退 (充能22s)" },
                 }
             }
         };

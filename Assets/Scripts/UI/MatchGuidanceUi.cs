@@ -157,7 +157,7 @@ namespace QuarantineTp.UI
 
             var exitBtn = CreateStyledButton(
                 card.transform,
-                "不观战，立刻领幽票结算退出",
+                "不观战，立刻领荣誉票结算退出",
                 new Vector2(0f, -346f),
                 new Vector2(620f, 80f),
                 new Color(0.36f, 0.18f, 0.16f),
@@ -185,7 +185,7 @@ namespace QuarantineTp.UI
             ShowScreen("RESULT");
             _resultTitleTxt.text = "本局已提前结算";
             _resultTitleTxt.color = new Color(0.95f, 0.56f, 0.38f);
-            _resultSubTxt.text = $"{reason}\n已为你提前结算存活幽票奖励，可去3号车黑市淘装备再战！";
+            _resultSubTxt.text = $"{reason}\n已为你提前结算存活荣誉票奖励，可去3号车补给站淘装备再战！";
 
             if (_resultStatsTxt != null)
             {
@@ -198,7 +198,7 @@ namespace QuarantineTp.UI
                 MetaSave.RecordMatchSettlement(false, elapsed, false, out int earned, out bool firstWin, out bool promoted);
                 if (_resultRewardTxt != null)
                 {
-                    _resultRewardTxt.text = $"本局结算：+{earned} 幽票\n当前段位：{MetaSave.RankName} {FormatRankStars(MetaSave.D.rankStars)}   |   余额：{MetaSave.D.tickets} 幽票";
+                    _resultRewardTxt.text = $"本局结算：+{earned} 荣誉票\n当前段位：{MetaSave.RankName} {FormatRankStars(MetaSave.D.rankStars)}   |   余额：{MetaSave.D.tickets} 荣誉票";
                 }
             }
 

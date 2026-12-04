@@ -1397,7 +1397,7 @@ namespace QuarantineTp.Gameplay
             _decoyRoot.gameObject.SetActive(true);
             _decoyRoot.position = new Vector3(state.decoyX, state.decoyY, 0f);
             _decoyBodySr.sortingOrder = GetDepthOrder(state.decoyY) + 12;
-            _decoyLabel.text = $"★幽蓝诱饵灯 {state.decoySec}s";
+            _decoyLabel.text = $"★星蓝诱饵灯 {state.decoySec}s";
         }
 
         private LootVisual CreateLootVisual(LootCrateDto lc)
@@ -1703,7 +1703,7 @@ namespace QuarantineTp.Gameplay
                     Vector3 p = new Vector3(fx.x, fx.y, 0f);
                     SpawnExpandingRingFx(p, new Color(0.24f, 1f, 0.92f, 0.96f), 0.35f, 3.0f, 0.55f);
                     SpawnExpandingRingFx(p, new Color(0.55f, 1f, 0.98f, 0.90f), 0.20f, 1.8f, 0.40f);
-                    SpawnFloatingText(p + new Vector3(0f, 0.95f, 0f), "★幽蓝诱饵灯 诱敌9s!", new Color(0.38f, 1f, 0.92f), 1.4f);
+                    SpawnFloatingText(p + new Vector3(0f, 0.95f, 0f), "★星蓝诱饵灯 诱敌9s!", new Color(0.38f, 1f, 0.92f), 1.4f);
                     AudioController.Instance?.PlaySfx("sfx_upgrade", 0.75f, 0.12f);
                     break;
                 }
@@ -1711,7 +1711,7 @@ namespace QuarantineTp.Gameplay
                 {
                     Vector3 p = new Vector3(fx.x, fx.y, 0f);
                     SpawnExpandingRingFx(p, new Color(0.32f, 0.98f, 0.58f, 0.95f), 0.25f, 1.85f, 0.42f);
-                    SpawnFloatingText(p + new Vector3(0f, 0.65f, 0f), "+35币 · 撬锁搜刮×2!", new Color(0.45f, 1f, 0.66f), 1.3f);
+                    SpawnFloatingText(p + new Vector3(0f, 0.65f, 0f), "+35币 · 极速搜刮×2!", new Color(0.45f, 1f, 0.66f), 1.3f);
                     AudioController.Instance?.PlaySfx("sfx_upgrade", 0.7f, 0.12f);
                     break;
                 }
@@ -1758,7 +1758,7 @@ namespace QuarantineTp.Gameplay
                 {
                     Vector3 p = new Vector3(fx.x, fx.y, 0f);
                     SpawnExpandingRingFx(p, new Color(1f, 0.82f, 0.26f, 0.96f), 0.25f, 1.65f, 0.44f);
-                    SpawnFloatingText(p + new Vector3(0f, 0.65f, 0f), fx.val > 1 ? $"★黑市奇观 Lv.{fx.val}!" : "★黑市限定建成!", new Color(1f, 0.90f, 0.36f), 1.35f);
+                    SpawnFloatingText(p + new Vector3(0f, 0.65f, 0f), fx.val > 1 ? $"★限定奇观 Lv.{fx.val}!" : "★今日限定建成!", new Color(1f, 0.90f, 0.36f), 1.35f);
                     break;
                 }
             }

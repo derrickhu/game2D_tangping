@@ -17,7 +17,7 @@ namespace QuarantineTp.Core
         public string iconKey;
         public string shortTag;
         public string desc;
-        public string buildsTypeId; // 非空代表：带入局内即解锁对应今日黑市限定建筑（可建造并升级至 Lv.3）
+        public string buildsTypeId; // 非空代表：带入局内即解锁对应今日限定建筑（可建造并升级至 Lv.3）
     }
 
     public class BlueprintUnlockSpec
@@ -42,7 +42,7 @@ namespace QuarantineTp.Core
     public class MetaSaveData
     {
         public int ver = 1;
-        public int tickets = 80; // 局外核心货币：幽票
+        public int tickets = 80; // 局外核心货币：荣誉票
         public int rankTier = 0;
         public int rankStars = 1;
         public int battles = 0;
@@ -53,7 +53,7 @@ namespace QuarantineTp.Core
         public List<string> unlockedRoles = new List<string>();
         public string preferredRole = "mechanic";
 
-        // 每日黑市商店与九宫格状态（北京时间 yyyyMMdd）
+        // 每日补给站商店与九宫格状态（北京时间 yyyyMMdd）
         public string shopDay = "";
         public int shopBattle = -1;
         public List<string> shopOffer = new List<string>();
@@ -66,7 +66,7 @@ namespace QuarantineTp.Core
         public string dailyClaimDay = "";
         public string firstWinDay = "";
 
-        // 当日黑市道具库存 & 上场携行配置
+        // 当日补给道具库存 & 上场携行配置
         public List<ItemStockEntry> bagStocks = new List<ItemStockEntry>();
         public List<string> activeOn = new List<string>();
         public List<string> passiveOn = new List<string>();
@@ -78,7 +78,7 @@ namespace QuarantineTp.Core
     }
 
     /// <summary>
-    /// 局外存档、幽票经济、蜜罐式永久图纸/职业解锁、以及借鉴 code_3 的日抛黑市与跨零点护航系统。
+    /// 局外存档、荣誉票经济、蜜罐式永久图纸/职业解锁、以及借鉴 code_3 的日抛补给站与跨零点护航系统。
     /// </summary>
     public static class MetaSave
     {
@@ -95,8 +95,8 @@ namespace QuarantineTp.Core
 
         public static readonly string[] RankNames =
         {
-            "逃票新人", "硬座常客", "软卧熟客", "午夜听风者",
-            "守则识破者", "红雾行者", "专列驱鬼人", "无限列车长"
+            "见习乘客", "硬座常客", "软卧熟客", "午夜听风者",
+            "守则识破者", "红雾行者", "专列守夜人", "无限列车长"
         };
 
         public static readonly BlueprintUnlockSpec[] BlueprintCatalog =
@@ -104,16 +104,16 @@ namespace QuarantineTp.Core
             // 建筑图纸（按成长曲线分阶解锁）
             new BlueprintUnlockSpec { id = "talisman_thorn", isRole = false, name = "符文雷击贴", spriteKey = "bld_talisman_1", price = 45, categoryLabel = "入门防卫", desc = "乘务长每次砸门必遭雷符真实反伤，前期稳守神器" },
             new BlueprintUnlockSpec { id = "steam_valve", isRole = false, name = "高压蒸汽阀", spriteKey = "bld_steam_1", price = 65, categoryLabel = "入门控场", desc = "喷射沸腾蒸汽震退乘务长并打断攻势，打断连击必带" },
-            new BlueprintUnlockSpec { id = "ore_miner", isRole = false, name = "车票印钞机", spriteKey = "miner_lv1", price = 95, categoryLabel = "进阶经济", desc = "消耗灵能电力自动印制高额列车币，中期滚雪球核心" },
-            new BlueprintUnlockSpec { id = "emp_slow", isRole = false, name = "镇魂减速灯", spriteKey = "emp_lv1", price = 115, categoryLabel = "进阶控场", desc = "幽蓝光场大幅降低门外乘务长攻速与移速" },
-            new BlueprintUnlockSpec { id = "paper_decoy", isRole = false, name = "替身纸人桩", spriteKey = "bld_decoy_1", price = 160, categoryLabel = "保命神装", desc = "包厢门濒死瞬间自动替死爆裂，秒回60%-90%门血" },
+            new BlueprintUnlockSpec { id = "ore_miner", isRole = false, name = "车票制币机", spriteKey = "miner_lv1", price = 95, categoryLabel = "进阶经济", desc = "消耗灵能电力自动印制高额列车币，中期滚雪球核心" },
+            new BlueprintUnlockSpec { id = "emp_slow", isRole = false, name = "磁暴减速灯", spriteKey = "emp_lv1", price = 115, categoryLabel = "进阶控场", desc = "幽蓝光场大幅降低门外乘务长攻速与移速" },
+            new BlueprintUnlockSpec { id = "paper_decoy", isRole = false, name = "替身纸人桩", spriteKey = "bld_decoy_1", price = 160, categoryLabel = "保命神装", desc = "包厢门濒死瞬间自动替身爆裂，秒回60%-90%门血" },
             new BlueprintUnlockSpec { id = "overclock_core", isRole = false, name = "联防超载仪", spriteKey = "overclock_lv1", price = 220, categoryLabel = "专列黑科技", desc = "全包厢武器攻速暴涨+35%~65%，双人软卧联防核弹" },
             new BlueprintUnlockSpec { id = "eye_drone", isRole = false, name = "巡检机械眼", spriteKey = "bld_drone_1", price = 280, categoryLabel = "终极黑科技", desc = "8.8格超远穿墙激光灼烧，每次命中还能偷取列车币" },
 
             // 乘客职业（告别开局全发完）
             new BlueprintUnlockSpec { id = "guard", isRole = true, name = "退役押车员", spriteKey = "male_idle", price = 100, categoryLabel = "火力职业", desc = "所有武器伤害+20% · 封门技能同步触发全塔狂暴" },
-            new BlueprintUnlockSpec { id = "medium", isRole = true, name = "民俗通灵师", spriteKey = "female_idle", price = 160, categoryLabel = "黑科技职业", desc = "自带+1电力/s · 符文与黑科技装置造价降低15%" },
-            new BlueprintUnlockSpec { id = "scavenger", isRole = true, name = "资深逃票客", spriteKey = "male_walk_1", price = 220, categoryLabel = "高风险职业", desc = "移速+25% · 搜刮提速+40% · 宝箱爆金章概率翻倍" },
+            new BlueprintUnlockSpec { id = "medium", isRole = true, name = "符文机械师", spriteKey = "female_idle", price = 160, categoryLabel = "黑科技职业", desc = "自带+1电力/s · 符文与黑科技装置造价降低15%" },
+            new BlueprintUnlockSpec { id = "scavenger", isRole = true, name = "列车探险家", spriteKey = "male_walk_1", price = 220, categoryLabel = "高风险职业", desc = "移速+25% · 搜刮提速+40% · 宝箱爆金章概率翻倍" },
         };
 
         public static readonly MarketItemSpec[] MarketItems =
@@ -121,7 +121,7 @@ namespace QuarantineTp.Core
             // 6 件主动道具（当日每局带入2件，局内快捷键施放）
             new MarketItemSpec
             {
-                id = "act_fake_pass", name = "假乘务证", rarity = "史诗",
+                id = "act_fake_pass", name = "特许通行证", rarity = "史诗",
                 rarityColor = new Color(0.76f, 0.44f, 0.96f), discColor = new Color(0.32f, 0.18f, 0.42f),
                 active = true, price = 160, weight = 14, iconKey = "drop_pass_gold", shortTag = "亮证反薅",
                 desc = "开局自带1张免检金章，红雾隧道可发动【亮证反薅】暴赚+200币+45电并重创乘务长！"
@@ -131,25 +131,25 @@ namespace QuarantineTp.Core
                 id = "act_brake_ring", name = "紧急制动拉环", rarity = "稀有",
                 rarityColor = new Color(0.30f, 0.76f, 0.98f), discColor = new Color(0.14f, 0.30f, 0.42f),
                 active = true, price = 110, weight = 22, iconKey = "item_brake_ring", shortTag = "震退定身",
-                desc = "主动拉响紧急制动，立刻将乘务长震退4格并强减速3.5秒，下铺遇鬼绝佳保命技！"
+                desc = "主动拉响紧急制动，立刻将乘务长震退4格并强减速3.5秒，下铺遇险绝佳保命技！"
             },
             new MarketItemSpec
             {
-                id = "act_cinnabar", name = "镇魂朱砂包", rarity = "稀有",
+                id = "act_cinnabar", name = "朱砂护盾包", rarity = "稀有",
                 rarityColor = new Color(0.30f, 0.76f, 0.98f), discColor = new Color(0.38f, 0.14f, 0.16f),
                 active = true, price = 120, weight = 20, iconKey = "item_cinnabar_pouch", shortTag = "护盾回门",
                 desc = "主动撒出朱砂符灰，立刻恢复当前包厢门45%血量并附加5秒无敌护盾！"
             },
             new MarketItemSpec
             {
-                id = "act_decoy_lamp", name = "幽蓝诱饵灯", rarity = "史诗",
+                id = "act_decoy_lamp", name = "星蓝诱饵灯", rarity = "史诗",
                 rarityColor = new Color(0.76f, 0.44f, 0.96f), discColor = new Color(0.12f, 0.32f, 0.36f),
                 active = true, price = 180, weight = 12, iconKey = "item_decoy_lantern", shortTag = "调虎离山",
-                desc = "抛出鬼火诱饵灯，强制引诱乘务长调头撤回尾车9秒，掩护全队下铺抢电箱/拉闸！"
+                desc = "抛出星蓝诱饵灯，强制引诱乘务长调头撤回尾车9秒，掩护全队下铺抢电箱/拉闸！"
             },
             new MarketItemSpec
             {
-                id = "act_lockpick", name = "黑市撬锁器", rarity = "精良",
+                id = "act_lockpick", name = "机械开箱器", rarity = "精良",
                 rarityColor = new Color(0.36f, 0.88f, 0.56f), discColor = new Color(0.16f, 0.32f, 0.22f),
                 active = true, price = 85, weight = 26, iconKey = "item_lockpick", shortTag = "瞬开搜刮",
                 desc = "18秒内搜刮宝箱与破译风挡速度翻倍，激活同时直接顺走 +35 列车币！"
@@ -162,7 +162,7 @@ namespace QuarantineTp.Core
                 desc = "无视距离一键远程落下最近一道车厢风挡气密闸门，强行封路阻挡乘务长10秒！"
             },
 
-            // 7 件黑市携行神装（2 件随身即显效 + 5 件解锁今日限定可建造奇观建筑，支持贴「留」字跨零点保留）
+            // 7 件补给站携行神装（2 件随身即显效 + 5 件解锁今日限定可建造奇观建筑，支持贴「留」字跨零点保留）
             new MarketItemSpec
             {
                 id = "pas_watch", name = "旧怀表", rarity = "精良",
@@ -195,19 +195,19 @@ namespace QuarantineTp.Core
             },
             new MarketItemSpec
             {
-                id = "pas_spirit_bell", name = "聚灵铜铃", rarity = "史诗",
+                id = "pas_spirit_bell", name = "聚能铜铃", rarity = "史诗",
                 rarityColor = new Color(0.76f, 0.44f, 0.96f), discColor = new Color(0.14f, 0.26f, 0.42f),
-                active = false, price = 195, weight = 15, iconKey = "bm_spirit_bell", shortTag = "可造·招魂铃",
+                active = false, price = 195, weight = 15, iconKey = "bm_spirit_bell", shortTag = "可造·引电铃",
                 buildsTypeId = "bm_spirit_bell",
-                desc = "【限定建造·Lv.3】开局+12电并解锁建造【聚灵招魂铃】，独立产电3~18/s且增幅全厢发电！"
+                desc = "【限定建造·Lv.3】开局+12电并解锁建造【聚能引电铃】，独立产电3~18/s且增幅全厢发电！"
             },
             new MarketItemSpec
             {
-                id = "pas_flare_gun", name = "鬼火信号枪", rarity = "传说",
+                id = "pas_flare_gun", name = "蓝焰信号枪", rarity = "传说",
                 rarityColor = new Color(0.98f, 0.76f, 0.24f), discColor = new Color(0.42f, 0.20f, 0.10f),
                 active = false, price = 260, weight = 9, iconKey = "bm_flare_cannon", shortTag = "可造·信号炮",
                 buildsTypeId = "bm_flare_cannon",
-                desc = "【限定建造·Lv.3】解锁包厢建造【鬼火信号炮】，青橙鬼火远射，半血以下触发+50%~85%斩杀暴击！"
+                desc = "【限定建造·Lv.3】解锁包厢建造【蓝焰信号炮】，青橙蓝焰远射，半血以下触发+50%~85%斩杀暴击！"
             },
             new MarketItemSpec
             {
@@ -215,7 +215,7 @@ namespace QuarantineTp.Core
                 rarityColor = new Color(0.98f, 0.76f, 0.24f), discColor = new Color(0.38f, 0.28f, 0.12f),
                 active = false, price = 290, weight = 8, iconKey = "bm_paper_altar", shortTag = "可造·替身坛",
                 buildsTypeId = "bm_paper_altar",
-                desc = "【限定建造·Lv.3】解锁建造可充能【千纸替身祭坛】，破门瞬间免死回血65%~95%并震退乘务长！"
+                desc = "【限定建造·Lv.3】解锁建造可充能【千纸替身台】，破门瞬间免死回血65%~95%并震退乘务长！"
             },
         };
 
@@ -303,7 +303,7 @@ namespace QuarantineTp.Core
             var bp = GetBlueprint(id);
             if (bp == null) { msg = "图纸不存在"; return false; }
             if (bp.isRole ? IsRoleUnlocked(id) : IsBuildingUnlocked(id)) { msg = "已经解锁过了"; return false; }
-            if (D.tickets < bp.price) { msg = $"幽票不足（需 {bp.price} 票）"; return false; }
+            if (D.tickets < bp.price) { msg = $"荣誉票不足（需 {bp.price} 票）"; return false; }
 
             D.tickets -= bp.price;
             if (bp.isRole)
@@ -471,7 +471,7 @@ namespace QuarantineTp.Core
         }
 
         /// <summary>
-        /// 刷新今日黑市货架与跨零点护航结算（保留「留」字底牌被动 + 1件最强主动，其余昨日旧货折算启动幽票）。
+        /// 刷新今日每日货架与跨零点护航结算（保留「留」字底牌被动 + 1件最强主动，其余昨日旧货折算启动荣誉票）。
         /// </summary>
         public static void RefreshShopDay()
         {
@@ -634,7 +634,7 @@ namespace QuarantineTp.Core
                 D.tickets += refund;
                 Write();
                 string reason = actFull ? "主动栏已满" : (pasDup ? "已拥有" : "被动栏已满");
-                return $"抽中【{it.name}】，{reason}，折返 {refund} 幽票！";
+                return $"抽中【{it.name}】，{reason}，折返 {refund} 荣誉票！";
             }
             GiveMarketItem(it.id, 1);
             return $"恭喜抽中【{it.rarity} · {it.name}】！当日全天生效！";

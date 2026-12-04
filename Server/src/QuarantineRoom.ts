@@ -118,7 +118,7 @@ export interface PlayerRuntime {
   y: number;
   gold: number;
   power: number;
-  hasPass: number; // 假乘务证数量
+  hasPass: number; // 特许通行证数量
   frenzyTimer: number;
   usedRuleThisWave: boolean;
   chips: string[];
@@ -479,7 +479,7 @@ export class QuarantineRoom {
           }
         } else if (PASSENGER_ROLES.some((r) => r.roleId === wanted)) {
           if (!p.isBot && !p.unlockedRoles.includes(wanted)) {
-            this.sendToastTo(p, "该身份尚未解锁！请先在大厅【图纸库】用幽票解锁。");
+            this.sendToastTo(p, "该身份尚未解锁！请先在大厅【图纸库】用荣誉票解锁。");
             return;
           }
           if (this.conductorPlayerId === p.id) {
@@ -823,7 +823,7 @@ export class QuarantineRoom {
       p.damageDealt += shockDmg;
       this.tyrant.slowTimer = Math.max(this.tyrant.slowTimer, 3.0);
       this.broadcastFx("res_pop", p.x, p.y, bonusGold, "gold");
-      this.broadcastBanner(`★ [${p.name}] 亮出假乘务证逆转守则！反薅乘务长 +${bonusGold}币 +${bonusPower}电！`);
+      this.broadcastBanner(`★ [${p.name}] 亮出特许通行证逆转守则！反薅乘务长 +${bonusGold}币 +${bonusPower}电！`);
       // Keep active item charge count synced if player brought act_fake_pass from Black Market
       const passItem = p.activeItems.find((a) => a.id === "act_fake_pass" && a.charges > 0);
       if (passItem) passItem.charges = Math.max(0, passItem.charges - 1);
@@ -842,13 +842,13 @@ export class QuarantineRoom {
     if (!p.alive || p.isConductorPlayer || (this.phase !== "ROAMING" && this.phase !== "HUNTING")) return;
     const entry = p.activeItems.find((a) => a.id === itemId && a.charges > 0);
     if (!entry) {
-      this.sendToastTo(p, "该黑市主动道具已用尽！");
+      this.sendToastTo(p, "该补给主动道具已用尽！");
       return;
     }
 
     if (itemId === "act_fake_pass") {
       if (this.phase !== "HUNTING" || this.trainCycle !== "TUNNEL") {
-        this.sendToastTo(p, "【假乘务证】需在红雾隧道查票期间使用以发动【亮证反薅】！");
+        this.sendToastTo(p, "【特许通行证】需在红雾隧道查票期间使用以发动【亮证反薅】！");
         return;
       }
       if (p.hasPass <= 0) p.hasPass = 1;
@@ -868,27 +868,27 @@ export class QuarantineRoom {
       this.tryMoveEntity(this.tyrant, this.tyrant.x + (dx / len) * 4.0, this.tyrant.y + (dy / len) * 4.0, true);
       this.tyrant.slowTimer = Math.max(this.tyrant.slowTimer, 3.5);
       this.broadcastFx("brake_wave", this.tyrant.x, this.tyrant.y, 35, "");
-      this.broadcastBanner(`★ [${p.name}] 拉响黑市【紧急制动拉环】！乘务长被震退定身3.5秒！`);
+      this.broadcastBanner(`★ [${p.name}] 拉响【紧急制动拉环】！乘务长被震退定身3.5秒！`);
       return;
     }
 
     if (itemId === "act_cinnabar") {
       const room = p.roomId >= 0 ? this.rooms[p.roomId] : undefined;
       if (!room || room.doorBroken) {
-        this.sendToastTo(p, "请先进入一间完好包厢后再使用【镇魂朱砂包】！");
+        this.sendToastTo(p, "请先进入一间完好包厢后再使用【朱砂护盾包】！");
         return;
       }
       entry.charges--;
       room.doorHp = Math.min(room.doorMaxHp, room.doorHp + Math.round(room.doorMaxHp * 0.45));
       room.shieldTimer = Math.max(room.shieldTimer, 5.0);
       this.broadcastFx("cinnabar_shield", room.doorCol + 0.5, room.doorRow + 0.5, 45, `${room.roomId}`);
-      this.broadcastBanner(`★ [${p.name}] 撒出【镇魂朱砂包】！【${room.name}】门血+45%并获5秒护盾！`);
+      this.broadcastBanner(`★ [${p.name}] 撒出【朱砂护盾包】！【${room.name}】门血+45%并获5秒护盾！`);
       return;
     }
 
     if (itemId === "act_decoy_lamp") {
       if (this.phase !== "HUNTING" || this.tyrant.state === "DEAD") {
-        this.sendToastTo(p, "需在乘务长巡逻阶段抛出【幽蓝诱饵灯】！");
+        this.sendToastTo(p, "需在乘务长巡逻阶段抛出【星蓝诱饵灯】！");
         return;
       }
       entry.charges--;
@@ -923,7 +923,7 @@ export class QuarantineRoom {
       this.tyrant.targetRoomId = -1;
       this.tyrant.path = [];
       this.broadcastFx("decoy_drop", lx, ly, 9, "");
-      this.broadcastBanner(`★ [${p.name}] 抛出【幽蓝诱饵灯】！鬼火灯在过道亮起并诱敌9秒！`);
+      this.broadcastBanner(`★ [${p.name}] 抛出【星蓝诱饵灯】！星蓝诱饵灯在过道亮起并诱敌9秒！`);
       return;
     }
 
@@ -932,7 +932,7 @@ export class QuarantineRoom {
       p.lockpickTimer = Math.max(p.lockpickTimer, 18.0);
       p.gold += 35;
       this.broadcastFx("lockpick_buff", p.x, p.y, 35, "");
-      this.sendToastTo(p, "启用【黑市撬锁器】：+35币，18秒内搜刮宝箱与破译电箱速度翻倍！");
+      this.sendToastTo(p, "启用【机械开箱器】：+35币，18秒内搜刮宝箱与破译电箱速度翻倍！");
       return;
     }
 
@@ -1294,7 +1294,7 @@ export class QuarantineRoom {
           picker.hasPass += 1;
           picker.gold += 35;
           this.broadcastFx("loot_pickup", d.x, d.y, 1, `${picker.id},pass_gold`);
-          this.sendToastTo(picker, "拾取【免检金章】！获得 1 张假乘务证 + 35列车币！");
+          this.sendToastTo(picker, "拾取【免检金章】！获得 1 张特许通行证 + 35列车币！");
         }
       }
     }
@@ -1414,7 +1414,7 @@ export class QuarantineRoom {
         }
       }
       if (unlockedBmNames.length > 0) {
-        this.sendToastTo(p, `黑市限定建筑已解锁：${unlockedBmNames.join("、")}（进包厢点地板[+]→今日黑市建造！）`);
+        this.sendToastTo(p, `今日限定建筑已解锁：${unlockedBmNames.join("、")}（进包厢点地板[+]→今日补给建造！）`);
       }
     });
   }
@@ -2045,7 +2045,7 @@ export class QuarantineRoom {
           "SURVIVORS",
           "BOSS_KILLED",
           "击溃无面乘务长 · 乘客大胜！",
-          `【${r.name}】的雷符与噬魂门环反伤完成了最后一击，彻底轰碎乘务长！`
+          `【${r.name}】的雷符与反震门环反伤完成了最后一击，彻底轰碎乘务长！`
         );
         return;
       }
@@ -2088,7 +2088,7 @@ export class QuarantineRoom {
           const len = Math.max(0.1, Math.hypot(dx, dy));
           this.tryMoveEntity(t, t.x + (dx / len) * 2.8, t.y + (dy / len) * 2.8, true);
         }
-        this.broadcastBanner(`★【${r.name}】千纸替身祭坛触发免死！房门回血${Math.round(revPct * 100)}%（${readyAltar.altarCd}秒后自动重充）！`);
+        this.broadcastBanner(`★【${r.name}】千纸替身台触发免死！房门回血${Math.round(revPct * 100)}%（${readyAltar.altarCd}秒后自动重充）！`);
         this.broadcastFx("altar_revive", readyAltar.col + 0.5, readyAltar.row + 0.5, Math.round(revPct * 100), `${r.doorCol + 0.5},${r.doorRow + 0.5}`);
         return;
       }
@@ -2613,11 +2613,11 @@ export class QuarantineRoom {
 
     if (cat.category === "blackmarket" && cat.requiresPassiveItem) {
       if (!p.isBot && !p.passiveItems.includes(cat.requiresPassiveItem)) {
-        this.sendToastTo(p, `【${cat.name}】为今日黑市限定装置，请先在3号车黑市淘货携带入局！`);
+        this.sendToastTo(p, `【${cat.name}】为今日限定装置，请先在3号车补给站淘货携带入局！`);
         return false;
       }
     } else if (!p.isBot && !p.unlockedBuildings.includes(typeId)) {
-      this.sendToastTo(p, `【${cat.name}】图纸未解锁！请先在大厅【图纸库】用幽票解锁。`);
+      this.sendToastTo(p, `【${cat.name}】图纸未解锁！请先在大厅【图纸库】用荣誉票解锁。`);
       return false;
     }
 
