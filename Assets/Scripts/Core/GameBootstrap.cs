@@ -10,6 +10,10 @@ namespace QuarantineTp
 {
     public class GameBootstrap : MonoBehaviour
     {
+        private CanvasScaler _canvasScaler;
+        private int _lastScreenW;
+        private int _lastScreenH;
+
         void Start()
         {
             Application.targetFrameRate = 60;
@@ -63,7 +67,8 @@ namespace QuarantineTp
             scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
             scaler.referenceResolution = new Vector2(1080f, 1920f);
             scaler.screenMatchMode = CanvasScaler.ScreenMatchMode.MatchWidthOrHeight;
-            scaler.matchWidthOrHeight = 0.5f;
+            _canvasScaler = scaler;
+            ApplyResponsiveCanvasMatch();
 
             var ui = canvasGo.AddComponent<HauntedUiController>();
             ui.InitializeUI(canvas);
@@ -76,6 +81,25 @@ namespace QuarantineTp
             mp.OnToastReceived += (txt) => ui.ShowToastBanner(txt);
             mp.OnJoinError += (err) => ui.ShowToastBanner(err);
             world.OnRoomTileClicked += (c, r) => ui.HandleRoomTileTapped(c, r);
+        }
+
+        void Update()
+        {
+            if (_canvasScaler != null && (Screen.width != _lastScreenW || Screen.height != _lastScreenH))
+            {
+                ApplyResponsiveCanvasMatch();
+            }
+        }
+
+        private void ApplyResponsiveCanvasMatch()
+        {
+            _lastScreenW = Screen.width;
+            _lastScreenH = Screen.height;
+            if (_canvasScaler == null || Screen.width <= 0 || Screen.height <= 0) return;
+            // Portrait phones (9:16, 19.5:9, 20:9, 21:9): Width-First (0f) guarantees exact 1080 logical width so left/right HUD NEVER clips!
+            // Widescreen desktop / iPad: Height-First (1f) guarantees exact 1920 logical height so top/bottom never overflows.
+            bool isPortraitOrTall = Screen.height >= Screen.width * 1.35f;
+            _canvasScaler.matchWidthOrHeight = isPortraitOrTall ? 0f : 1f;
         }
     }
 }

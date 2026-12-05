@@ -13,6 +13,7 @@ namespace QuarantineTp.Gameplay
         public static QuarantineWorldController Instance => _instance != null ? _instance : (_instance = FindObjectOfType<QuarantineWorldController>());
 
         public event Action<int, int> OnRoomTileClicked;
+        public event Action OnGoldArcHitHud;
 
         private Transform _mapRoot;
         private Transform _dynamicRoot;
@@ -53,6 +54,7 @@ namespace QuarantineTp.Gameplay
             public Transform root;
             public SpriteRenderer bedSr;
             public SpriteRenderer sleeperSr;
+            public SpriteRenderer lampLightSr;
             public SpriteRenderer upgradeArrow;
             public int lastLevel;
             public float zzzTimer;
@@ -166,6 +168,17 @@ namespace QuarantineTp.Gameplay
             public float duration;
         }
 
+        private class CoinArcFx
+        {
+            public Transform tr;
+            public SpriteRenderer sr;
+            public Vector3 startPos;
+            public Vector3 ctrlOffset;
+            public float delay;
+            public float elapsed;
+            public float duration;
+        }
+
         private readonly Dictionary<int, DoorVisual> _doors = new Dictionary<int, DoorVisual>();
         private readonly Dictionary<string, BedVisual> _beds = new Dictionary<string, BedVisual>();
         private readonly Dictionary<string, StructureVisual> _structures = new Dictionary<string, StructureVisual>();
@@ -191,6 +204,7 @@ namespace QuarantineTp.Gameplay
 
         private Transform _tyrantRoot;
         private SpriteRenderer _tyrantSr;
+        private SpriteRenderer _tyrantAuraSr;
         private TextMesh _tyrantLabel;
         private Transform _tyrantHpTrail;
         private Transform _tyrantHpFill;
@@ -208,6 +222,7 @@ namespace QuarantineTp.Gameplay
         private readonly List<BulletTracer> _tracers = new List<BulletTracer>();
         private readonly List<PuffFx> _puffs = new List<PuffFx>();
         private readonly List<FloatingWorldText> _floaters = new List<FloatingWorldText>();
+        private readonly List<CoinArcFx> _coinArcs = new List<CoinArcFx>();
 
         private static int GetDepthOrder(float worldY)
         {
@@ -247,7 +262,7 @@ namespace QuarantineTp.Gameplay
 
             if (_cam != null)
             {
-                _cam.backgroundColor = new Color(0.05f, 0.06f, 0.08f, 1f);
+                _cam.backgroundColor = new Color(0.035f, 0.055f, 0.068f, 1f);
             }
         }
 
@@ -294,15 +309,25 @@ namespace QuarantineTp.Gameplay
             }
         }
 
+        private static float AdaptOrthoForAspect(float design9x16Size)
+        {
+            var cam = Camera.main;
+            float aspect = (cam != null && cam.pixelHeight > 0)
+                ? ((float)cam.pixelWidth / cam.pixelHeight)
+                : (Screen.height > 0 ? (float)Screen.width / Screen.height : 0.5625f);
+            // On tall phones (19.5:9 / 20:9 / 21:9, aspect < 9/16 = 0.5625), scale orthoSize up so horizontal cabin width is NEVER cropped!
+            return aspect < 0.5625f ? design9x16Size * (0.5625f / Mathf.Max(0.35f, aspect)) : design9x16Size;
+        }
+
         private bool TryGetPlayerFocusCamera(PlayerStateDto p, MapInitMsg map, out Vector3 focusPos, out float focusSize)
         {
             focusPos = new Vector3(p.x, p.y, -10f);
-            focusSize = 6.8f;
+            focusSize = AdaptOrthoForAspect(6.8f);
 
             if (p.isConductorPlayer && _tyrantRoot != null)
             {
                 focusPos = new Vector3(_tyrantRoot.position.x, _tyrantRoot.position.y, -10f);
-                focusSize = 7.0f;
+                focusSize = AdaptOrthoForAspect(7.0f);
                 return true;
             }
 
@@ -326,14 +351,14 @@ namespace QuarantineTp.Gameplay
                     cy = (minR + maxR + 1f) * 0.5f - 0.5f;
                 }
                 focusPos = new Vector3(cx, cy, -10f);
-                focusSize = r.isDualSuite ? 7.4f : 6.6f;
+                focusSize = AdaptOrthoForAspect(r.isDualSuite ? 7.4f : 6.6f);
                 return true;
             }
 
             if (_survivors.TryGetValue(p.id, out SurvivorVisual vis) && vis.root != null)
             {
                 focusPos = new Vector3(vis.root.position.x, vis.root.position.y, -10f);
-                focusSize = 6.8f;
+                focusSize = AdaptOrthoForAspect(6.8f);
                 return true;
             }
 
@@ -360,9 +385,9 @@ namespace QuarantineTp.Gameplay
             CameraFollowPlayerId = "";
             if (_cam.orthographicSize < 14f)
             {
-                // Fits entire 28x38 3-carriage train edge-to-edge inside 1080x1920 below TopHudBar!
+                // Fits entire 28x38 3-carriage train edge-to-edge inside portrait phones (both 9:16 & 20:9)!
                 _cam.transform.position = new Vector3(14.0f, 20.6f, -10f);
-                _cam.orthographicSize = 24.4f;
+                _cam.orthographicSize = AdaptOrthoForAspect(24.4f);
             }
             else
             {
@@ -485,13 +510,41 @@ namespace QuarantineTp.Gameplay
                     {
                         spName = "tile_train_cabin";
                         order = 2;
-                        tint = Color.white;
+                        tint = new Color(0.86f, 0.93f, 0.94f, 1f);
                     }
-                    else if (code == GameCatalogClient.TILE_DOOR || code == GameCatalogClient.TILE_CORRIDOR || code == GameCatalogClient.TILE_BULKHEAD)
+                    else if (code == GameCatalogClient.TILE_CORRIDOR || code == GameCatalogClient.TILE_BULKHEAD)
+                    {
+                        bool nCorr = r + 1 < map.rows && (map.tiles[(r + 1) * map.cols + c] == GameCatalogClient.TILE_CORRIDOR || map.tiles[(r + 1) * map.cols + c] == GameCatalogClient.TILE_BULKHEAD);
+                        bool sCorr = r - 1 >= 0 && (map.tiles[(r - 1) * map.cols + c] == GameCatalogClient.TILE_CORRIDOR || map.tiles[(r - 1) * map.cols + c] == GameCatalogClient.TILE_BULKHEAD);
+                        bool wCorr = c - 1 >= 0 && (map.tiles[r * map.cols + (c - 1)] == GameCatalogClient.TILE_CORRIDOR || map.tiles[r * map.cols + (c - 1)] == GameCatalogClient.TILE_BULKHEAD);
+                        bool eCorr = c + 1 < map.cols && (map.tiles[r * map.cols + (c + 1)] == GameCatalogClient.TILE_CORRIDOR || map.tiles[r * map.cols + (c + 1)] == GameCatalogClient.TILE_BULKHEAD);
+                        bool isVertLane = (nCorr || sCorr) && !(wCorr && eCorr);
+                        bool isHorizLane = (wCorr && eCorr) && !(nCorr && sCorr);
+                        if (isVertLane)
+                        {
+                            spName = "tile_train_aisle";
+                            order = 1;
+                            tint = new Color(0.90f, 0.88f, 0.88f, 1f);
+                        }
+                        else if (isHorizLane)
+                        {
+                            spName = "tile_train_aisle";
+                            order = 1;
+                            tint = new Color(0.88f, 0.86f, 0.86f, 1f);
+                            tGo.transform.rotation = Quaternion.Euler(0f, 0f, 90f);
+                        }
+                        else
+                        {
+                            spName = "tile_train_cabin";
+                            order = 1;
+                            tint = new Color(0.64f, 0.56f, 0.58f, 1f);
+                        }
+                    }
+                    else if (code == GameCatalogClient.TILE_DOOR)
                     {
                         spName = "tile_train_cabin";
                         order = 1;
-                        tint = new Color(0.55f, 0.58f, 0.62f, 1f);
+                        tint = new Color(0.62f, 0.66f, 0.70f, 1f);
                     }
                     else if (code == GameCatalogClient.TILE_CAGE_FLOOR)
                     {
@@ -663,6 +716,21 @@ namespace QuarantineTp.Gameplay
                 );
                 rtm.GetComponent<MeshRenderer>().sortingOrder = 5;
 
+                // Dusty hand-drawn corner cobwebs in upper corners of each sleeper compartment
+                if (rd.interiorTiles != null && rd.interiorTiles.Length > 0)
+                {
+                    int minC = int.MaxValue, maxC = int.MinValue, maxR = int.MinValue;
+                    for (int k = 0; k < rd.interiorTiles.Length; k++)
+                    {
+                        var it = rd.interiorTiles[k];
+                        if (it.col < minC) minC = it.col;
+                        if (it.col > maxC) maxC = it.col;
+                        if (it.row > maxR) maxR = it.row;
+                    }
+                    SpawnCornerCobweb(minC + 0.42f, maxR + 0.58f, false);
+                    if (maxC > minC) SpawnCornerCobweb(maxC + 0.58f, maxR + 0.58f, true);
+                }
+
                 bool isVerticalWall = Mathf.Abs(rd.insideCol - rd.outsideCol) > 0;
                 Vector3 closedPos = isVerticalWall
                     ? new Vector3(rd.doorCol + 0.5f, rd.doorRow + 0.5f, 0f)
@@ -768,12 +836,23 @@ namespace QuarantineTp.Gameplay
                     slSr.sortingOrder = bSr.sortingOrder + 2;
                     slGo.SetActive(false);
 
+                    GameObject lampGo = new GameObject("BedsideWarmLampPool");
+                    lampGo.transform.SetParent(bRoot.transform, false);
+                    lampGo.transform.localPosition = new Vector3(0f, -0.04f, 0f);
+                    lampGo.transform.localScale = new Vector3(3.45f, 3.05f, 1f);
+                    SpriteRenderer lampSr = lampGo.AddComponent<SpriteRenderer>();
+                    lampSr.sprite = ResourceBank.GetRadialGlowSprite();
+                    lampSr.color = new Color(1f, 0.72f, 0.30f, 0.36f);
+                    lampSr.sortingOrder = 6;
+                    lampGo.SetActive(false);
+
                     var bedArrow = CreateUpgradeBadge(bRoot.transform, new Vector3(0.34f, 0.36f, 0f));
                     _beds[$"{rd.roomId}_{b.bedIndex}"] = new BedVisual
                     {
                         root = bRoot.transform,
                         bedSr = bSr,
                         sleeperSr = slSr,
+                        lampLightSr = lampSr,
                         upgradeArrow = bedArrow,
                         lastLevel = 1,
                         zzzTimer = UnityEngine.Random.Range(1.0f, 3.5f),
@@ -790,8 +869,21 @@ namespace QuarantineTp.Gameplay
             if (_cam != null)
             {
                 _cam.transform.position = new Vector3(14.0f, 16.0f, -10f);
-                _cam.orthographicSize = 6.5f;
+                _cam.orthographicSize = AdaptOrthoForAspect(6.5f);
             }
+        }
+
+        private void SpawnCornerCobweb(float wx, float wy, bool flipX)
+        {
+            GameObject webGo = new GameObject("CobwebDecal");
+            webGo.transform.SetParent(_mapRoot, false);
+            webGo.transform.position = new Vector3(wx, wy, 0f);
+            webGo.transform.localScale = Vector3.one * 0.92f;
+            var wSr = webGo.AddComponent<SpriteRenderer>();
+            wSr.sprite = ResourceBank.GetSprite("decal_cobweb_corner");
+            wSr.flipX = flipX;
+            wSr.color = new Color(0.86f, 0.90f, 0.92f, 0.54f);
+            wSr.sortingOrder = 5;
         }
 
         private void CreateBuildPlusDecal(Transform tileTransform)
@@ -976,6 +1068,15 @@ namespace QuarantineTp.Gameplay
             _tyrantTargetPos = go.transform.position;
 
             CreateGroundShadow(go.transform, new Vector3(0f, -0.46f, 0f), new Vector2(1.18f, 0.44f), 8);
+
+            GameObject auraGo = new GameObject("BossCrimsonAura");
+            auraGo.transform.SetParent(go.transform, false);
+            auraGo.transform.localPosition = new Vector3(0f, -0.18f, 0f);
+            auraGo.transform.localScale = new Vector3(2.85f, 2.15f, 1f);
+            _tyrantAuraSr = auraGo.AddComponent<SpriteRenderer>();
+            _tyrantAuraSr.sprite = ResourceBank.GetRadialGlowSprite();
+            _tyrantAuraSr.color = new Color(0.76f, 0.14f, 0.16f, 0.34f);
+            _tyrantAuraSr.sortingOrder = 7;
 
             GameObject spGo = new GameObject("BossSprite");
             spGo.transform.SetParent(go.transform, false);
@@ -1216,6 +1317,7 @@ namespace QuarantineTp.Gameplay
 
                                 bool occupied = !string.IsNullOrEmpty(b.occupantId) && playerMap.ContainsKey(b.occupantId) && playerMap[b.occupantId].alive;
                                 bv.sleeperSr.gameObject.SetActive(occupied);
+                                if (bv.lampLightSr != null) bv.lampLightSr.gameObject.SetActive(occupied);
                                 if (occupied)
                                 {
                                     var occ = playerMap[b.occupantId];
@@ -1602,6 +1704,14 @@ namespace QuarantineTp.Gameplay
                             Color col = isGold ? new Color(1f, 0.86f, 0.25f) : new Color(0.3f, 0.9f, 1f);
                             string prefix = isGold ? $"+{fx.val} 币" : $"+{fx.val} 电";
                             SpawnFloatingText(new Vector3(fx.x, fx.y + 0.35f, 0f), prefix, col, 0.85f);
+                            if (isGold && fx.val > 0)
+                            {
+                                var selfP = MultiplayerManager.Instance?.GetSelfPlayer();
+                                if (selfP != null && Vector2.Distance(new Vector2(selfP.x, selfP.y), new Vector2(fx.x, fx.y)) < 6.5f)
+                                {
+                                    SpawnGoldCoinArcStream(new Vector3(fx.x, fx.y + 0.15f, 0f), Mathf.Clamp(fx.val >= 20 ? 3 : 2, 1, 3));
+                                }
+                            }
                         }
                     }
                     break;
@@ -1636,6 +1746,10 @@ namespace QuarantineTp.Gameplay
                         else
                         {
                             SpawnFloatingText(fromPos + new Vector3(0f, 0.42f, 0f), $"+{fx.val} 列车币", new Color(0.42f, 1f, 0.66f), 0.95f);
+                            if (pickerId == MultiplayerManager.Instance?.SelfPlayerId)
+                            {
+                                SpawnGoldCoinArcStream(fromPos + new Vector3(0f, 0.25f, 0f), 4);
+                            }
                         }
                     }
                     break;
@@ -1939,6 +2053,15 @@ namespace QuarantineTp.Gameplay
                     _tyrantHpTrail.localPosition = new Vector3((_tyrantTrailPct - 1f) * 0.5f, 0f, 0f);
                 }
 
+                if (_tyrantAuraSr != null)
+                {
+                    float auraPulse = 1f + Mathf.Sin(Time.time * (_tyrantBerserk ? 8f : 3.8f)) * 0.12f;
+                    _tyrantAuraSr.transform.localScale = new Vector3(2.85f * auraPulse, 2.15f * auraPulse, 1f);
+                    _tyrantAuraSr.color = _tyrantBerserk
+                        ? new Color(0.92f, 0.12f, 0.14f, 0.44f + 0.10f * Mathf.Sin(Time.time * 9f))
+                        : new Color(0.76f, 0.14f, 0.16f, 0.30f + 0.06f * Mathf.Sin(Time.time * 3.8f));
+                }
+
                 if (_tyrantHitFlashTimer > 0f)
                 {
                     _tyrantHitFlashTimer -= dt;
@@ -2058,6 +2181,15 @@ namespace QuarantineTp.Gameplay
                 {
                     float slBreath = 1f + Mathf.Sin(Time.time * 2.5f + bv.root.GetInstanceID()) * 0.026f;
                     bv.sleeperSr.transform.localScale = new Vector3(0.78f * slBreath, 0.78f * slBreath, 1f);
+
+                    if (bv.lampLightSr != null && bv.lampLightSr.gameObject.activeSelf)
+                    {
+                        float flk = Mathf.Sin(Time.time * 3.4f + bv.root.GetInstanceID() * 0.13f) * 0.5f +
+                                    Mathf.Sin(Time.time * 7.8f + bv.root.GetInstanceID() * 0.29f) * 0.5f;
+                        bv.lampLightSr.color = new Color(1f, 0.73f, 0.30f, 0.34f + flk * 0.055f);
+                        float ls = 1f + flk * 0.04f;
+                        bv.lampLightSr.transform.localScale = new Vector3(3.45f * ls, 3.05f * ls, 1f);
+                    }
 
                     bv.zzzTimer -= dt;
                     if (bv.zzzTimer <= 0f)
@@ -2363,6 +2495,72 @@ namespace QuarantineTp.Gameplay
                     if (fl.tr != null) Destroy(fl.tr.gameObject);
                     _floaters.RemoveAt(i);
                 }
+            }
+
+            // Update Arcing Gold Coins flying cleanly into Top-Left HUD Gold Counter
+            Vector3 hudGoldWorld = _cam != null
+                ? _cam.ViewportToWorldPoint(new Vector3(0.16f, 0.945f, Mathf.Abs(_cam.transform.position.z)))
+                : Vector3.zero;
+            hudGoldWorld.z = 0f;
+            for (int i = _coinArcs.Count - 1; i >= 0; i--)
+            {
+                var ca = _coinArcs[i];
+                if (ca.delay > 0f)
+                {
+                    ca.delay -= dt;
+                    if (ca.delay <= 0f && ca.tr != null) ca.tr.gameObject.SetActive(true);
+                    continue;
+                }
+                ca.elapsed += dt;
+                float t = Mathf.Clamp01(ca.elapsed / ca.duration);
+                if (ca.tr != null)
+                {
+                    float ease = t * t * (2.2f - 1.2f * t);
+                    Vector3 p0 = ca.startPos;
+                    Vector3 p2 = hudGoldWorld;
+                    Vector3 p1 = (p0 + p2) * 0.5f + ca.ctrlOffset;
+                    float omt = 1f - ease;
+                    ca.tr.position = omt * omt * p0 + 2f * omt * ease * p1 + ease * ease * p2;
+                    float sc = Mathf.Lerp(0.36f, 0.24f, t) * (1f + Mathf.Sin(t * Mathf.PI) * 0.25f);
+                    ca.tr.localScale = Vector3.one * sc;
+                    if (ca.sr != null)
+                    {
+                        ca.sr.color = new Color(1f, 0.96f, 0.78f, t > 0.85f ? Mathf.Clamp01((1f - t) / 0.15f) : 1f);
+                    }
+                }
+                if (t >= 1f)
+                {
+                    if (ca.tr != null) Destroy(ca.tr.gameObject);
+                    _coinArcs.RemoveAt(i);
+                    OnGoldArcHitHud?.Invoke();
+                }
+            }
+        }
+
+        public void SpawnGoldCoinArcStream(Vector3 origin, int count = 3)
+        {
+            if (_fxRoot == null || _cam == null || _coinArcs.Count > 18) return;
+            for (int i = 0; i < count; i++)
+            {
+                GameObject go = new GameObject("CoinArc");
+                go.transform.SetParent(_fxRoot, false);
+                go.transform.position = origin;
+                go.transform.localScale = Vector3.one * 0.34f;
+                var sr = go.AddComponent<SpriteRenderer>();
+                sr.sprite = ResourceBank.GetCoinSprite();
+                sr.sortingOrder = 955;
+                float d = i * 0.055f;
+                go.SetActive(d <= 0f);
+                _coinArcs.Add(new CoinArcFx
+                {
+                    tr = go.transform,
+                    sr = sr,
+                    startPos = origin + new Vector3(UnityEngine.Random.Range(-0.18f, 0.18f), UnityEngine.Random.Range(-0.12f, 0.14f), 0f),
+                    ctrlOffset = new Vector3(UnityEngine.Random.Range(-1.4f, 0.4f), UnityEngine.Random.Range(0.9f, 2.1f), 0f),
+                    delay = d,
+                    elapsed = 0f,
+                    duration = 0.56f + i * 0.04f,
+                });
             }
         }
 
@@ -2714,6 +2912,7 @@ namespace QuarantineTp.Gameplay
             _tracers.Clear();
             _puffs.Clear();
             _floaters.Clear();
+            _coinArcs.Clear();
             _decoyRoot = null;
             _decoyBodyPivot = null;
             _decoyBodySr = null;

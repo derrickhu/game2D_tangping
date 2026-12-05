@@ -122,9 +122,13 @@ public static class WeixinMiniGameBuilder
                 w = (hdr[16] << 24) | (hdr[17] << 16) | (hdr[18] << 8) | hdr[19];
             }
 
-            bool isFullScreenPoster = fname == "ui_loading_bg";
-            float targetPpu = isFullScreenPoster ? 100f : ((fname.StartsWith("tile_") || fname.StartsWith("decal_")) ? Mathf.Max(64f, w) : 256f);
-            var targetComp = isFullScreenPoster ? TextureImporterCompression.CompressedHQ : TextureImporterCompression.Uncompressed;
+            bool isFullScreenPoster = fname == "ui_loading_bg" || fname == "ui_lobby_stage" || fname == "ui_prep_berth_stage";
+            bool isLargeUiTexture = fname.StartsWith("ui_paper_") || fname.StartsWith("ui_ribbon_") || fname.StartsWith("ui_btn_") ||
+                                    fname.StartsWith("ui_smoke_") || fname.StartsWith("ui_tab_") || fname.StartsWith("ui_obj_") ||
+                                    fname.StartsWith("ui_nav_") || fname.StartsWith("ui_card_") || fname.StartsWith("ui_slot_") ||
+                                    fname == "ui_blood_orb";
+            float targetPpu = isFullScreenPoster ? 100f : ((fname.StartsWith("tile_") || fname.StartsWith("decal_") || fname.StartsWith("wall_")) ? Mathf.Max(64f, w) : 256f);
+            var targetComp = (isFullScreenPoster || isLargeUiTexture) ? TextureImporterCompression.CompressedHQ : TextureImporterCompression.Uncompressed;
             bool targetAlpha = !isFullScreenPoster;
             int minMaxSize = isFullScreenPoster ? 2048 : 1024;
 
